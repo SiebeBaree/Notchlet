@@ -117,15 +117,15 @@ final class UsageStore {
     /// after the last entry of its own type, so accounts stay together, and
     /// only ever takes a free slot: updating must never switch off a
     /// provider someone was looking at. A known provider is swapped in only
-    /// when which account reads a shared transcripts folder moved, so that
-    /// folder is never read twice; otherwise the one in place keeps its
-    /// cached token. Returns whether anything changed.
+    /// when its `setup` changed, say which account reads a shared
+    /// transcripts folder, so that folder is never read twice; otherwise the
+    /// one in place keeps its cached token. Returns whether anything changed.
     @discardableResult
     func adopt(_ providers: [any UsageProvider]) -> Bool {
         var added = false
         for provider in providers {
             if let index = entries.firstIndex(where: { $0.id == provider.id }) {
-                if (entries[index].provider.history == nil) != (provider.history == nil) {
+                if entries[index].provider.setup != provider.setup {
                     entries[index].provider = provider
                     added = true
                 }

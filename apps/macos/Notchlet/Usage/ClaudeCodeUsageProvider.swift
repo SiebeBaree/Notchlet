@@ -31,6 +31,9 @@ struct ClaudeCodeUsageProvider: HTTPUsageProvider {
     let authOptions: [AuthOption]
     let history: (any UsageHistorySource)?
     let secrets: (any SecretScanSource)?
+    /// Which account reads shared transcripts and which links lead to the
+    /// folder can change after launch.
+    var setup: AnyHashable? { account }
 
     /// A found account is signed in by definition; the default one counts
     /// as soon as Claude Code or Claude Desktop has been used.

@@ -5,7 +5,7 @@ import Foundation
 /// account is a second config folder that `CLAUDE_CONFIG_DIR` points at,
 /// and its keychain item, `.claude.json`, transcripts, hooks and refresh
 /// locks all live in or are named after that folder.
-nonisolated struct ClaudeCodeAccount: Equatable, Sendable {
+nonisolated struct ClaudeCodeAccount: Hashable, Sendable {
     let configDir: URL
     /// From the folder's name. Nil for the default `~/.claude`, which keeps
     /// the plain name and id so everything saved before multiple accounts
