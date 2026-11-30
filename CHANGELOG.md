@@ -2,8 +2,12 @@
 
 ## Unreleased
 
-## 0.7.2
+## 0.8.0
 
+- Show several Claude accounts side by side. Notchlet finds every config
+  folder signed in with `CLAUDE_CONFIG_DIR`, such as `~/.claude-work`, and
+  gives each account its own gauges, history, notifications, secret scan and
+  the line around the notch.
 - Add GPT-6.2 Astra and GPT-6.2 Sol pricing, including Fast and Ultrafast,
   plus Gemini 4 Neon and Gemini 4 Hydrogen.
 - Price usage at the full rate once a promotion ends: Gemini 4 Argon and

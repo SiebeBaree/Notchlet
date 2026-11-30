@@ -116,6 +116,13 @@ struct UsageCopyTests {
         #expect(status(.error).detail == "Request failed, retrying soon")
     }
 
+    @Test func listsWithoutACommaBeforeTheLast() {
+        #expect(UsageCopy.list([]) == "")
+        #expect(UsageCopy.list(["Claude"]) == "Claude")
+        #expect(UsageCopy.list(["Claude", "Codex"]) == "Claude and Codex")
+        #expect(UsageCopy.list(["Claude", "Claude work", "Codex"]) == "Claude, Claude work and Codex")
+    }
+
     @Test func noProviderTextListsTheCLIs() {
         #expect(UsageCopy.noProviderText(names: ["Claude Code", "Codex", "Cursor"])
             ==

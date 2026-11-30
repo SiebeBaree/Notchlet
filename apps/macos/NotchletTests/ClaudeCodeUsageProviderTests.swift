@@ -76,6 +76,23 @@ struct ClaudeCodeUsageProviderTests {
         #expect(snapshot.authOptionID == "keychain")
     }
 
+    @Test func aSecondAccountAnswersFromItsOwnSavedUsage() async throws {
+        let dir = FileManager.default.temporaryDirectory.appending(path: "notchlet-claude-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let now = Int(Date.now.timeIntervalSince1970 * 1000)
+        let saved = String(decoding: config(savedAccount: "a1"), as: UTF8.self)
+            .replacingOccurrences(of: "1791296411298", with: "\(now)")
+        try Data(saved.utf8).write(to: dir.appending(path: ".claude.json"))
+
+        // Fresh, so no keychain read and no request.
+        let provider = ClaudeCodeUsageProvider(account: ClaudeCodeAccount(configDir: dir, label: "work"))
+        let snapshot = try await provider.fetchUsage()
+
+        #expect(snapshot.windows.map(\.id) == ["session", "weekly", "weekly-fable"])
+        #expect(snapshot.plan?.name == "Claude Max 5x")
+    }
+
     @Test func ignoresUsageSavedForAnotherAccount() {
         #expect(ClaudeCodeUsageProvider
             .savedUsage(fromConfig: config(savedAccount: "b2"), authOptionID: "keychain") == nil)

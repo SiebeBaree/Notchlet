@@ -77,7 +77,7 @@ final class ShareEditorModel {
         else { return "Needs 30 days with cost on" }
         if let planPrice {
             let names = plans.compactMap(\.plan?.name)
-            return "\(names.joined(separator: " and ")), \(ShareCard.planLabel(planPrice)) a month"
+            return "\(UsageCopy.list(names)), \(ShareCard.planLabel(planPrice)) a month"
         }
         if let missing = plans.first(where: { $0.plan == nil }) {
             return "\(missing.provider.name) has not said which plan"

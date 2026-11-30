@@ -143,4 +143,27 @@ struct AgentHookInstallerTests {
         #expect(!FileManager.default.fileExists(atPath: installer.configURL(for: .codex).path))
         #expect(!FileManager.default.fileExists(atPath: installer.configURL(for: .cursor).path))
     }
+
+    @Test func everyClaudeAccountGetsTheHooksAndLosesThemAgain() throws {
+        let home = try makeHome()
+        defer { try? FileManager.default.removeItem(at: home) }
+        let installer = AgentHookInstaller(home: home)
+        let work = home.appending(path: ".claude-work")
+        try FileManager.default.createDirectory(at: work, withIntermediateDirectories: true)
+        let settings = AgentHookInstaller.claudeSettingsURL(in: work)
+        try Data(#"{"model":"sonnet"}"#.utf8).write(to: settings)
+
+        installer.install([.claudeCode], claudeConfigDirs: [work])
+        for url in [installer.configURL(for: .claudeCode), settings] {
+            let hooks = try #require(json(at: url)["hooks"] as? [String: Any])
+            let stop = try #require(hooks["Stop"] as? [[String: Any]])
+            #expect((stop.first?["hooks"] as? [[String: Any]])?.first?["command"] as? String
+                == "\(installer.scriptURL.path) claude-code")
+        }
+        #expect(try json(at: settings)["model"] as? String == "sonnet")
+
+        installer.remove(claudeConfigDirs: [work])
+        #expect(try (json(at: settings)["hooks"] as? [String: Any])?.isEmpty == true)
+        #expect(try json(at: settings)["model"] as? String == "sonnet")
+    }
 }

@@ -107,7 +107,7 @@ struct HistoryPane: View {
         let text: String = if providers.isEmpty {
             "No usage logs found"
         } else if !failed.isEmpty {
-            "Could not load \(failed.map(\.name).joined(separator: " and ")) history"
+            "Could not load \(UsageCopy.list(failed.map(\.name))) history"
         } else if history.lastIngestAt == nil {
             "Reading logs"
         } else {

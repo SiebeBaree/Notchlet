@@ -79,6 +79,9 @@ struct NotchSettingsView: View {
                     .foregroundStyle(.white.opacity(0.4))
             }
         }
+        // Where someone who just signed in to another Claude account looks
+        // for it.
+        .onAppear { store.rediscover() }
     }
 
     private var mainPage: some View {
@@ -232,7 +235,7 @@ struct NotchSettingsView: View {
     static func secretScanTip(providerNames: [String]) -> String {
         let hours = Int(SecretScanSchedule.interval / 3600)
         let cadence = hours == 1 ? "every hour" : "every \(hours) hours"
-        let chats = providerNames.isEmpty ? "your chats" : "your \(providerNames.joined(separator: " and ")) chats"
+        let chats = providerNames.isEmpty ? "your chats" : "your \(UsageCopy.list(providerNames)) chats"
         return "Runs betterleaks over \(chats) on this Mac, once the Mac has been idle for two minutes and then "
             + "\(cadence) over what changed. Nothing leaves the Mac."
     }

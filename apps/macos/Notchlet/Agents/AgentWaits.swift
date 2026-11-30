@@ -10,13 +10,20 @@ final class AgentWaits {
 
     private let defaults: UserDefaults
     private let installedProviderIDs: () -> [String]
+    private let claudeConfigDirs: () -> [URL]
     private let socket = HookSocket()
     private let installer = AgentHookInstaller()
     private(set) var waits: [AgentWait] = []
 
-    init(defaults: UserDefaults = .standard, installedProviderIDs: @escaping () -> [String]) {
+    /// `claudeConfigDirs` are the Claude config folders beside `~/.claude`.
+    init(
+        defaults: UserDefaults = .standard,
+        installedProviderIDs: @escaping () -> [String],
+        claudeConfigDirs: @escaping () -> [URL] = { [] }
+    ) {
         self.defaults = defaults
         self.installedProviderIDs = installedProviderIDs
+        self.claudeConfigDirs = claudeConfigDirs
     }
 
     var isEnabled: Bool { defaults.bool(forKey: Self.enabledDefaultsKey) }
@@ -33,17 +40,22 @@ final class AgentWaits {
             object: nil
         )
         guard isEnabled else { return }
-        installer.install(targets)
+        installer.install(targets, claudeConfigDirs: claudeConfigDirs())
         listen()
+    }
+
+    func installHooks() {
+        guard isEnabled else { return }
+        installer.install(targets, claudeConfigDirs: claudeConfigDirs())
     }
 
     func setEnabled(_ enabled: Bool) {
         defaults.set(enabled, forKey: Self.enabledDefaultsKey)
         if enabled {
-            installer.install(targets)
+            installer.install(targets, claudeConfigDirs: claudeConfigDirs())
             listen()
         } else {
-            installer.remove()
+            installer.remove(claudeConfigDirs: claudeConfigDirs())
             socket.stop()
             waits = []
         }

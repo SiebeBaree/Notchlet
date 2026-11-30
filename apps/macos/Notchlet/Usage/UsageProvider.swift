@@ -21,6 +21,9 @@ protocol UsageProvider: Sendable {
     var minimumInterval: TimeInterval { get }
     var history: (any UsageHistorySource)? { get }
     var secrets: (any SecretScanSource)? { get }
+    /// What the provider was built from, when that can change while it
+    /// runs: a rediscovered provider whose setup differs replaces it.
+    var setup: AnyHashable? { get }
 
     func fetchUsage() async throws -> UsageSnapshot
     /// Called only when the user explicitly retries or changes sign-in settings.
@@ -32,6 +35,7 @@ extension UsageProvider {
     func retryCredentialAccess() {}
     var history: (any UsageHistorySource)? { nil }
     var secrets: (any SecretScanSource)? { nil }
+    var setup: AnyHashable? { nil }
 }
 
 /// An endpoint-backed provider: the URL, the headers per auth option and

@@ -37,8 +37,12 @@ struct BrandRow: View {
                 .resizable()
                 .scaledToFit()
                 .frame(width: muted ? 12 : 13, height: muted ? 12 : 13)
+            // A second Claude account's name ("Claude personal") just fits
+            // a gauge column once it may shrink a little.
             Text(provider.name)
                 .font(.system(size: muted ? 11.5 : 12, weight: muted ? .regular : .semibold))
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
         }
         .foregroundStyle(.white.opacity(muted ? 0.85 : 1))
     }
