@@ -20,6 +20,14 @@ struct UsagePane: View {
         store.entries.filter { store.isEnabled($0.id) }
     }
 
+    /// One name per provider type: a second Claude account is not something
+    /// to install.
+    private static func installableNames(in store: UsageStore) -> [String] {
+        var kinds: Set<ObjectIdentifier> = []
+        return store.entries.filter { kinds.insert(ObjectIdentifier(type(of: $0.provider))).inserted }
+            .map(\.provider.name)
+    }
+
     var body: some View {
         content
         footer
@@ -29,7 +37,7 @@ struct UsagePane: View {
     private var content: some View {
         let shown = Self.shownEntries(in: store)
         if shown.isEmpty {
-            Text(UsageCopy.noProviderText(names: store.entries.map(\.provider.name)))
+            Text(UsageCopy.noProviderText(names: Self.installableNames(in: store)))
                 .font(.system(size: 11))
                 .foregroundStyle(.white.opacity(0.5))
         } else if shown.count == 1, let entry = shown.first {

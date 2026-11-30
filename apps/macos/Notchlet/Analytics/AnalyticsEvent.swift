@@ -65,7 +65,23 @@ enum AnalyticsEvent {
         }
     }
 
+    /// Every Claude account reports as `claude-code`: the id of a second
+    /// one carries a hash of its folder's path, which stays on the Mac.
     var properties: [String: Any] {
+        var properties = rawProperties
+        for key in ["provider", "key"] {
+            if let value = properties[key] as? String {
+                properties[key] = Self.withoutAccount(value)
+            }
+        }
+        return properties
+    }
+
+    static func withoutAccount(_ providerID: String) -> String {
+        providerID.replacing(/claude-code-[0-9a-f]{8}/, with: "claude-code")
+    }
+
+    private var rawProperties: [String: Any] {
         switch self {
         case .appInstalled, .appLaunched, .notchOpened, .settingsOpened:
             [:]

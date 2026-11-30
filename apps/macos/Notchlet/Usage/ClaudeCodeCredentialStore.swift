@@ -1,21 +1,23 @@
-import CryptoKit
 import Foundation
 
 /// Claude Code's credential storage and the lock protocol Claude Code 2.1
 /// runs around its own token refresh, verified from its binary: take the
 /// same locks, re-read under them, adopt a token another process landed
 /// first, write back with the same compare-and-swap. Keyed by config
-/// directory, which is also what a second Claude Code account would be.
+/// directory, which is what a second Claude Code account is
+/// (`ClaudeCodeAccounts`).
 struct ClaudeCodeCredentialStore: Sendable {
     enum Backend: String, Sendable {
         case keychain
         case file
     }
 
-    /// Byte for byte as stored.
+    /// Byte for byte as stored, and where, so a write-back lands on the
+    /// item that was read.
     struct Stored: Sendable {
         let json: Data
         let backend: Backend
+        var keychainService: String?
     }
 
     enum RefreshOutcome: Sendable {
@@ -39,15 +41,20 @@ struct ClaudeCodeCredentialStore: Sendable {
     }
 
     /// A hash of the config directory is appended when it is not the
-    /// default one, as Claude Code names its item.
-    var keychainService: String {
+    /// default one, as Claude Code names its item. Claude Code hashes
+    /// `CLAUDE_CONFIG_DIR` exactly as set, so the same folder with a
+    /// trailing slash, or reached through a link, names another item:
+    /// every spelling is a candidate.
+    var keychainServices: [String] {
         let path = configDir.standardizedFileURL.path
         guard path != Self.defaultConfigDir.standardizedFileURL.path else {
-            return "Claude Code-credentials"
+            return ["Claude Code-credentials"]
         }
-        let digest = SHA256.hash(data: Data(path.precomposedStringWithCanonicalMapping.utf8))
-        let hash = digest.map { String(format: "%02x", $0) }.joined().prefix(8)
-        return "Claude Code-credentials-\(hash)"
+        let resolved = configDir.resolvingSymlinksInPath().path
+        var seen: Set<String> = []
+        return [path, path + "/", resolved, resolved + "/"]
+            .filter { seen.insert($0).inserted }
+            .map { "Claude Code-credentials-\(ClaudeCodeAccounts.hashPrefix($0))" }
     }
 
     /// Anything Claude Code would not accept falls back to its placeholder.
@@ -67,18 +74,36 @@ struct ClaudeCodeCredentialStore: Sendable {
     func read(_ backend: Backend) async -> Stored? {
         switch backend {
         case .keychain:
-            await CredentialSupport.keychainData(service: keychainService, account: Self.keychainAccount())
-                .map { Stored(json: $0, backend: .keychain) }
+            var found: [Stored] = []
+            for service in keychainServices {
+                if let json = await CredentialSupport.keychainData(service: service, account: Self.keychainAccount()) {
+                    found.append(Stored(json: json, backend: .keychain, keychainService: service))
+                }
+            }
+            return Self.freshest(found)
         case .file:
-            (try? Data(contentsOf: fileURL)).map { Stored(json: $0, backend: .file) }
+            return (try? Data(contentsOf: fileURL)).map { Stored(json: $0, backend: .file) }
         }
     }
 
-    private func write(_ json: Data, to backend: Backend) async -> Bool {
-        switch backend {
+    /// The one that expires last is the live login: an item under an old
+    /// spelling stays in the keychain after the alias changes. The first
+    /// wins a tie.
+    static func freshest(_ candidates: [Stored]) -> Stored? {
+        candidates.max { lhs, rhs in
+            let expiry = { (stored: Stored) in
+                ClaudeTokenRefresh.Credentials(json: stored.json)?.expiresAt ?? .distantPast
+            }
+            return expiry(lhs) < expiry(rhs)
+        }
+    }
+
+    private func write(_ json: Data, like stored: Stored) async -> Bool {
+        switch stored.backend {
         case .keychain:
+            guard let service = stored.keychainService else { return false }
             return await CredentialSupport.writeKeychainItem(
-                service: keychainService,
+                service: service,
                 account: Self.keychainAccount(),
                 value: json
             )
@@ -155,7 +180,7 @@ struct ClaudeCodeCredentialStore: Sendable {
         // still refuses, the new token is used anyway: asking the server
         // again later could only rotate a second time.
         for attempt in 1 ... 3 {
-            if await write(merged, to: backend) {
+            if await write(merged, like: stored) {
                 break
             }
             try? await Task.sleep(for: .milliseconds(100 * attempt))

@@ -13,6 +13,9 @@ struct ProviderSettingsPage: View {
     @State private var selection: AuthSelection
     @State private var storedSecrets: Set<String>
     @State private var notice: String?
+    /// Loaded on appear rather than in `init`, which runs on every redraw,
+    /// and `.claude.json` can be megabytes.
+    @State private var signedInEmail: String?
 
     init(store: UsageStore, providerID: String, back: @escaping () -> Void) {
         self.store = store
@@ -69,6 +72,12 @@ struct ProviderSettingsPage: View {
                 Text(statusText(for: entry))
                     .font(.system(size: 10))
                     .foregroundStyle(isProblem(entry.state) ? NotchPalette.amber : .white.opacity(0.5))
+                if let account = shownAccount {
+                    if let signedInEmail {
+                        detailRow("Account", signedInEmail)
+                    }
+                    detailRow("Folder", account.displayPath)
+                }
                 if entry.state == .notAvailable(.keychainAccess) {
                     HoverTextButton("Retry Keychain access") {
                         store.refreshNow(providerID)
@@ -83,7 +92,34 @@ struct ProviderSettingsPage: View {
                         .foregroundStyle(.white.opacity(0.4))
                 }
             }
+            .task(id: shownAccount?.providerID) {
+                guard let account = shownAccount else { return }
+                signedInEmail = await Task.detached(priority: .utility) {
+                    account.signedInAccount()?.emailAddress
+                }.value
+            }
         }
+    }
+
+    /// Only beside another Claude account, where it tells the two apart.
+    private var shownAccount: ClaudeCodeAccount? {
+        let accounts = store.entries.compactMap { ($0.provider as? ClaudeCodeUsageProvider)?.account }
+        guard accounts.count > 1 else { return nil }
+        return accounts.first { $0.providerID == providerID }
+    }
+
+    private func detailRow(_ label: String, _ value: String) -> some View {
+        HStack(spacing: 10) {
+            Text(label)
+                .foregroundStyle(.white.opacity(0.45))
+                .frame(width: 56, alignment: .leading)
+            Text(value)
+                .foregroundStyle(.white.opacity(0.85))
+                .lineLimit(1)
+                .truncationMode(.middle)
+                .textSelection(.enabled)
+        }
+        .font(.system(size: 11))
     }
 
     private func isProblem(_ state: UsageStore.ProviderState?) -> Bool {

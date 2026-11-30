@@ -61,16 +61,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private static func makeServices() -> Services {
         // Settings order, and the order installed CLIs claim the active slots.
+        // Other Claude accounts sit beside the default one but only take a
+        // slot left over.
+        let claude = ClaudeCodeAccounts.discover().map { ClaudeCodeUsageProvider(account: $0) }
         let store = UsageStore(providers: [
-            ClaudeCodeUsageProvider(),
+            claude[0],
             CodexUsageProvider(),
             CursorUsageProvider(),
             OpenCodeUsageProvider(),
         ])
+        store.adopt(Array(claude.dropFirst()))
+        store.discoverProviders = {
+            await Task.detached(priority: .utility) { ClaudeCodeAccounts.discover() }.value
+                .map { ClaudeCodeUsageProvider(account: $0) }
+        }
         let history = UsageHistory(store: store)
         let scanner = SecretScanner(store: store)
         let updater = UpdateController()
-        let waits = AgentWaits { store.entries.filter(\.provider.isInstalled).map(\.id) }
+        let waits = AgentWaits(
+            installedProviderIDs: { store.entries.filter(\.provider.isInstalled).map(\.id) },
+            claudeConfigDirs: { ClaudeCodeAccounts.configFolders() }
+        )
+        store.providersDidChange = { [weak waits] in waits?.installHooks() }
         updater.installBecameReady = { [weak store] in store?.reschedule() }
         store.nextBackgroundRefresh = { [weak history, weak scanner] in
             [history?.nextRefreshAt, scanner?.nextRefreshAt, updater.nextInstallAt].compactMap(\.self).min()

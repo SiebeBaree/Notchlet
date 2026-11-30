@@ -3,7 +3,9 @@ import Foundation
 /// Writes the hook script into each CLI's own hook config and takes exactly
 /// those entries out again. Claude Code and Codex share one JSON shape,
 /// Cursor has a flat list per event, OpenCode loads a plugin file. A file
-/// that does not parse is left alone.
+/// that does not parse is left alone. Every Claude account has its own
+/// `settings.json` in its config folder; `claudeConfigDirs` are the ones
+/// beside `~/.claude`.
 struct AgentHookInstaller {
     /// Tests point this at a temp directory.
     var home = FileManager.default.homeDirectoryForCurrentUser
@@ -38,7 +40,7 @@ struct AgentHookInstaller {
         """
     }
 
-    func install(_ targets: [AgentCLI]) {
+    func install(_ targets: [AgentCLI], claudeConfigDirs: [URL] = []) {
         do {
             try FileManager.default.createDirectory(
                 at: directory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700]
@@ -56,10 +58,17 @@ struct AgentHookInstaller {
                 NSLog("Notchlet: could not hook into \(target.rawValue): \(error)")
             }
         }
+        for dir in claudeConfigDirs {
+            do {
+                try editClaudeSettings(Self.claudeSettingsURL(in: dir), install: true)
+            } catch {
+                NSLog("Notchlet: could not hook into \(dir.path): \(error)")
+            }
+        }
     }
 
     /// From every CLI, whether or not it is still installed.
-    func remove() {
+    func remove(claudeConfigDirs: [URL] = []) {
         for target in AgentCLI.allCases {
             do {
                 try apply(target, install: false)
@@ -67,12 +76,23 @@ struct AgentHookInstaller {
                 NSLog("Notchlet: could not unhook \(target.rawValue): \(error)")
             }
         }
+        for dir in claudeConfigDirs {
+            do {
+                try editClaudeSettings(Self.claudeSettingsURL(in: dir), install: false)
+            } catch {
+                NSLog("Notchlet: could not unhook \(dir.path): \(error)")
+            }
+        }
         try? FileManager.default.removeItem(at: scriptURL)
+    }
+
+    static func claudeSettingsURL(in configDir: URL) -> URL {
+        configDir.appending(path: "settings.json")
     }
 
     func configURL(for target: AgentCLI) -> URL {
         switch target {
-        case .claudeCode: home.appending(path: ".claude/settings.json")
+        case .claudeCode: Self.claudeSettingsURL(in: home.appending(path: ".claude"))
         case .codex: home.appending(path: ".codex/hooks.json")
         case .cursor: home.appending(path: ".cursor/hooks.json")
         case .opencode: home.appending(path: ".config/opencode/plugins/notchlet.js")
@@ -96,9 +116,7 @@ struct AgentHookInstaller {
                 try FileManager.default.removeItem(at: url)
             }
         case .claudeCode:
-            try edit(url, install: install, events: ["Stop", "Notification", "UserPromptSubmit", "SessionEnd"]) {
-                ["hooks": [["type": "command", "command": command(for: target), "async": true, "timeout": 5]]]
-            }
+            try editClaudeSettings(url, install: install)
         case .codex:
             try edit(
                 url,
@@ -112,6 +130,14 @@ struct AgentHookInstaller {
             try edit(url, install: install, events: ["stop", "beforeSubmitPrompt", "sessionEnd"], version: 1) {
                 ["command": command(for: target)]
             }
+        }
+    }
+
+    /// Every account's agents report as Claude Code: the line does not care
+    /// which login a session runs under.
+    private func editClaudeSettings(_ url: URL, install: Bool) throws {
+        try edit(url, install: install, events: ["Stop", "Notification", "UserPromptSubmit", "SessionEnd"]) {
+            ["hooks": [["type": "command", "command": command(for: .claudeCode), "async": true, "timeout": 5]]]
         }
     }
 
@@ -153,7 +179,10 @@ struct AgentHookInstaller {
         let data = try JSONSerialization.data(
             withJSONObject: root, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
         )
-        try data.write(to: url, options: .atomic)
+        // Through a link, not over it: profile setups share one settings
+        // file between accounts, and an atomic write would replace the link
+        // with a copy.
+        try data.write(to: url.resolvingSymlinksInPath(), options: .atomic)
     }
 
     /// Its command, or every command in its group, is exactly the hook

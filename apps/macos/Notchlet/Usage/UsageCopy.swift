@@ -111,10 +111,14 @@ enum UsageCopy {
     /// "Claude Code, Codex, Cursor or OpenCode" for the card with no
     /// provider on.
     static func noProviderText(names: [String]) -> String {
-        let list = names.count > 1
-            ? names.dropLast().joined(separator: ", ") + " or " + names[names.count - 1]
-            : names.first ?? "an agent CLI"
+        let list = names.isEmpty ? "an agent CLI" : list(names, conjunction: "or")
         return "No coding agent found. Install \(list), or turn one on under Providers in settings."
+    }
+
+    /// "Claude, Claude work and Codex", without a comma before the last.
+    static func list(_ items: [String], conjunction: String = "and") -> String {
+        guard items.count > 1 else { return items.first ?? "" }
+        return items.dropLast().joined(separator: ", ") + " \(conjunction) " + items[items.count - 1]
     }
 
     /// "in 4m", or "soon" once the retry time has passed.

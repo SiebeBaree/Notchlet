@@ -2,51 +2,72 @@ import Foundation
 import os
 
 /// Reads the OAuth token Claude Code stored at login (keychain, with
-/// `~/.claude/.credentials.json` as fallback, then the one Claude Desktop
-/// keeps for its Code tab) and calls the endpoint behind its `/usage`
-/// screen. Claude Code rotates the token every 8 hours while it runs; once
-/// it has expired, Notchlet refreshes it the way a second Claude Code
-/// process would (`ClaudeCodeCredentialStore`). Desktop's token is only
-/// ever read (`ClaudeDesktopTokenCache`).
+/// `.credentials.json` as fallback, then, for the default account, the one
+/// Claude Desktop keeps for its Code tab) and calls the endpoint behind its
+/// `/usage` screen. Claude Code rotates the token every 8 hours while it
+/// runs; once it has expired, Notchlet refreshes it the way a second Claude
+/// Code process would (`ClaudeCodeCredentialStore`). Desktop's token is
+/// only ever read (`ClaudeDesktopTokenCache`).
+///
+/// One instance per account (`ClaudeCodeAccount`), each with its own
+/// token, transcripts and settings.
 ///
 /// The endpoint locks a token out for hours once it is asked too often, and
 /// Claude Code asks it too, so Notchlet asks at most every 5 minutes and
-/// first takes the answer Claude Code saved in `~/.claude.json` when that
+/// first takes the answer Claude Code saved in `.claude.json` when that
 /// is recent.
 struct ClaudeCodeUsageProvider: HTTPUsageProvider {
-    let id = "claude-code"
-    let name = "Claude"
+    let account: ClaudeCodeAccount
+    let id: String
+    let name: String
     let logoAssetName = "ClaudeLogo"
     let usageURL = URL(string: "https://api.anthropic.com/api/oauth/usage")!
-    let signInHint = "Run claude to sign in"
+    let signInHint: String
     let minimumInterval: TimeInterval = 5 * 60
 
     static let keychainOption = AuthOption(id: "keychain", label: "Claude Code")
     static let fileOption = AuthOption(id: "file", label: "Credentials file")
     static let desktopOption = AuthOption(id: "desktop", label: "Claude Desktop")
-    let authOptions = [Self.keychainOption, Self.fileOption, Self.desktopOption]
-    let history: (any UsageHistorySource)? = ClaudeCodeHistorySource()
-    let secrets: (any SecretScanSource)? = ClaudeCodeSecretSource()
+    let authOptions: [AuthOption]
+    let history: (any UsageHistorySource)?
+    let secrets: (any SecretScanSource)?
 
+    /// A found account is signed in by definition; the default one counts
+    /// as soon as Claude Code or Claude Desktop has been used.
     var isInstalled: Bool {
-        CredentialSupport.homePathExists(".claude") || ClaudeDesktopTokenCache.isPresent
+        !account.isDefault || CredentialSupport.homePathExists(".claude") || ClaudeDesktopTokenCache.isPresent
     }
 
     private nonisolated static let sessionDuration: TimeInterval = 5 * 3600
     private nonisolated static let weekDuration: TimeInterval = 7 * 24 * 3600
 
-    private let store = ClaudeCodeCredentialStore()
+    private let store: ClaudeCodeCredentialStore
     private let desktop = ClaudeDesktopTokenCache.Reader()
-    /// Where Claude Code keeps its settings beside the default config
-    /// directory, the one `store` reads.
-    private let configFileURL = FileManager.default.homeDirectoryForCurrentUser.appending(path: ".claude.json")
+
+    /// Desktop signs in one account, the one in the default folder.
+    init(account: ClaudeCodeAccount = .default) {
+        self.account = account
+        id = account.providerID
+        name = account.name
+        signInHint = account.isDefault
+            ? "Run claude to sign in"
+            : "Run CLAUDE_CONFIG_DIR=\(account.displayPath) claude to sign in"
+        authOptions = account.isDefault
+            ? [Self.keychainOption, Self.fileOption, Self.desktopOption]
+            : [Self.keychainOption, Self.fileOption]
+        history = account.ownsTranscripts
+            ? ClaudeCodeHistorySource(projectsDirectory: account.projectsDirectory) : nil
+        secrets = account.ownsTranscripts
+            ? ClaudeCodeSecretSource(projectsDirectory: account.projectsDirectory) : nil
+        store = ClaudeCodeCredentialStore(configDir: account.configDir)
+    }
 
     /// Claude Code's saved answer belongs to its own login, so it stands in
     /// only for the options that read that login.
     func fetchUsage() async throws -> UsageSnapshot {
         let selection = ProviderAuthSettings.selection(for: id, options: authOptions)
         if let option = selection.resolve(authOptions).first, option != Self.desktopOption,
-           let data = try? Data(contentsOf: configFileURL),
+           let data = try? Data(contentsOf: account.globalConfigURL),
            let saved = Self.savedUsage(fromConfig: data, authOptionID: option.id),
            saved.fetchedAt.timeIntervalSinceNow > -minimumInterval
         {

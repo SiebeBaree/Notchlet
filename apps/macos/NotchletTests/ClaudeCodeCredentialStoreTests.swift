@@ -7,16 +7,32 @@ import Testing
 /// keychain or the network.
 struct ClaudeCodeCredentialStoreTests {
     @Test func defaultConfigDirUsesClaudeCodesPlainServiceName() {
-        #expect(ClaudeCodeCredentialStore().keychainService == "Claude Code-credentials")
+        #expect(ClaudeCodeCredentialStore().keychainServices == ["Claude Code-credentials"])
     }
 
-    @Test func otherConfigDirsGetClaudeCodesHashSuffix() {
-        let store = ClaudeCodeCredentialStore(configDir: URL(filePath: "/tmp/claude-work"))
-        let service = store.keychainService
-        // sha256("/tmp/claude-work") starts with these eight hex digits.
-        #expect(service.hasPrefix("Claude Code-credentials-"))
-        #expect(service.count == "Claude Code-credentials-".count + 8)
-        #expect(service != ClaudeCodeCredentialStore(configDir: URL(filePath: "/tmp/claude-home")).keychainService)
+    @Test func otherConfigDirsGetClaudeCodesHashSuffixForEverySpelling() {
+        let services = ClaudeCodeCredentialStore(configDir: URL(filePath: "/tmp/claude-work")).keychainServices
+
+        // sha256("/tmp/claude-work") starts with bfc1769a, the item Claude
+        // Code writes for CLAUDE_CONFIG_DIR=/tmp/claude-work.
+        #expect(services.first == "Claude Code-credentials-bfc1769a")
+        #expect(services.contains("Claude Code-credentials-\(ClaudeCodeAccounts.hashPrefix("/tmp/claude-work/"))"))
+        #expect(Set(services).count == services.count)
+    }
+
+    private func stored(expiresAt: Double, service: String) -> ClaudeCodeCredentialStore.Stored {
+        let json = #"{"claudeAiOauth":{"accessToken":"t","expiresAt":\#(expiresAt)}}"#
+        return .init(json: Data(json.utf8), backend: .keychain, keychainService: service)
+    }
+
+    @Test func theItemThatExpiresLastIsTheLiveLogin() {
+        let stale = stored(expiresAt: 1000, service: "plain")
+        let live = stored(expiresAt: 2000, service: "slash")
+
+        #expect(ClaudeCodeCredentialStore.freshest([stale, live])?.keychainService == "slash")
+        #expect(ClaudeCodeCredentialStore.freshest([live, stored(expiresAt: 2000, service: "b")])?
+            .keychainService == "slash")
+        #expect(ClaudeCodeCredentialStore.freshest([]) == nil)
     }
 
     @Test func accountNameFallsBackLikeClaudeCode() {

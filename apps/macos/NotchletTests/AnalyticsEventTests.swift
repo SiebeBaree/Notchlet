@@ -2,6 +2,14 @@
 import Testing
 
 struct AnalyticsEventTests {
+    @Test func everyClaudeAccountReportsAsClaudeCode() {
+        let state = AnalyticsEvent.providerStateChanged(provider: "claude-code-bfc1769a", state: .ok)
+        #expect(state.properties["provider"] as? String == "claude-code")
+        let setting = AnalyticsEvent.settingChanged(key: "provider_claude-code-bfc1769a_enabled", value: "true")
+        #expect(setting.properties["key"] as? String == "provider_claude-code_enabled")
+        #expect(AnalyticsEvent.withoutAccount("codex") == "codex")
+    }
+
     @Test func heartbeatRoundsUptime() {
         let event = AnalyticsEvent.appHeartbeat(uptimeHours: 5.234)
 

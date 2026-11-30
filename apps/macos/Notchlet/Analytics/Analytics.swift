@@ -77,9 +77,10 @@ enum Analytics {
     /// Super properties so any event can be sliced by provider mix;
     /// re-registered only when something changed.
     static func updateProviderContext(activeProviders: [String]) {
+        let kinds = Set(activeProviders.map(AnalyticsEvent.withoutAccount)).sorted()
         let context: [String: Any] = [
-            "provider_count_active": activeProviders.count,
-            "providers_active": activeProviders.sorted(),
+            "provider_count_active": kinds.count,
+            "providers_active": kinds,
         ]
         guard isBootstrapped, !(context as NSDictionary).isEqual(providerContext) else { return }
         providerContext = context as NSDictionary

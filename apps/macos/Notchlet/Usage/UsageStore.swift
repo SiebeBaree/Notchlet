@@ -64,19 +64,13 @@ final class UsageStore {
     /// Every successful fetch with the snapshot it replaced; the alerts
     /// hang off this.
     var snapshotObserver: ((_ providerID: String, _ previous: UsageSnapshot?, _ current: UsageSnapshot) -> Void)?
+    var discoverProviders: (() async -> [any UsageProvider])?
+    /// A provider found after launch needs its hooks.
+    var providersDidChange: (() -> Void)?
 
     init(providers: [any UsageProvider], defaults: UserDefaults = .standard) {
         self.defaults = defaults
-        entries = providers.map { provider in
-            let saved = defaults.data(forKey: Self.savedDefaultsKey(provider.id))
-                .flatMap { try? JSONDecoder().decode(Saved.self, from: $0) }
-            return Entry(
-                provider: provider,
-                snapshot: saved?.snapshot,
-                state: saved?.state,
-                schedule: saved?.schedule ?? RefreshSchedule()
-            )
-        }
+        entries = providers.map { Self.entry(for: $0, defaults: defaults) }
         // Stored choices first, then installed CLIs fill the remaining slots
         // in registration order.
         var enabled: [String: Bool] = [:]
@@ -106,6 +100,49 @@ final class UsageStore {
         var snapshot: UsageSnapshot?
         var state: ProviderState?
         var schedule: RefreshSchedule
+    }
+
+    private static func entry(for provider: any UsageProvider, defaults: UserDefaults) -> Entry {
+        let saved = defaults.data(forKey: savedDefaultsKey(provider.id))
+            .flatMap { try? JSONDecoder().decode(Saved.self, from: $0) }
+        return Entry(
+            provider: provider,
+            snapshot: saved?.snapshot,
+            state: saved?.state,
+            schedule: saved?.schedule ?? RefreshSchedule()
+        )
+    }
+
+    /// A second Claude account, at launch or signed in since. Each goes
+    /// after the last entry of its own type, so accounts stay together, and
+    /// only ever takes a free slot: updating must never switch off a
+    /// provider someone was looking at. Returns whether any was new.
+    @discardableResult
+    func adopt(_ providers: [any UsageProvider]) -> Bool {
+        var added = false
+        for provider in providers where !entries.contains(where: { $0.id == provider.id }) {
+            let stored = defaults.object(forKey: Self.enabledDefaultsKey(provider.id)) as? Bool
+            let enabled = (stored ?? provider.isInstalled) && canEnableMore
+            let kind = ObjectIdentifier(type(of: provider))
+            let index = entries.lastIndex { ObjectIdentifier(type(of: $0.provider)) == kind }
+                .map { $0 + 1 } ?? entries.endIndex
+            entries.insert(Self.entry(for: provider, defaults: defaults), at: index)
+            providerEnabled[provider.id] = enabled
+            added = true
+        }
+        return added
+    }
+
+    /// The Providers page calls this, so an account signed in since launch
+    /// shows up without a relaunch.
+    func rediscover() {
+        guard let discoverProviders else { return }
+        Task { [weak self] in
+            let providers = await discoverProviders()
+            guard let self, adopt(providers) else { return }
+            providersDidChange?()
+            reschedule()
+        }
     }
 
     private func save(at index: Int) {
@@ -149,7 +186,7 @@ final class UsageStore {
             reschedule()
         } else if nextDue(entries[index]) <= .now {
             Task { [weak self] in
-                await self?.fetch([index], now: .now)
+                await self?.fetch([providerID], now: .now)
             }
         }
     }
@@ -158,15 +195,13 @@ final class UsageStore {
     /// outside the loop so it never waits on the next wakeup.
     func refreshShownNow() {
         let now = Date.now
-        let due = entries.indices.filter { index in
-            let entry = entries[index]
-            return isEnabled(entry.id) && !fetchingIDs.contains(entry.id)
-                && entry.schedule.allowsManualRefresh(now: now)
-        }
+        let due = entries.filter { entry in
+            isEnabled(entry.id) && !fetchingIDs.contains(entry.id) && entry.schedule.allowsManualRefresh(now: now)
+        }.map(\.id)
         guard !due.isEmpty else { return }
         // Taken now, not when the task starts, so a second click in between
         // cannot pick the same providers.
-        fetchingIDs.formUnion(due.map { entries[$0].id })
+        fetchingIDs.formUnion(due)
         Task { [weak self] in
             guard let self else { return }
             await fetch(due, now: now)
@@ -270,40 +305,40 @@ final class UsageStore {
 
     private func refreshDueProviders() async {
         let now = Date.now
-        let due = entries.indices.filter { index in
-            let entry = entries[index]
-            return isEnabled(entry.id) && !fetchingIDs.contains(entry.id) && nextDue(entry) <= now
-        }
+        let due = entries.filter { entry in
+            isEnabled(entry.id) && !fetchingIDs.contains(entry.id) && nextDue(entry) <= now
+        }.map(\.id)
         guard !due.isEmpty else { return }
         await fetch(due, now: now)
     }
 
-    private func fetch(_ indices: [Int], now: Date) async {
-        for index in indices {
+    /// By id, not index: `adopt` may insert an entry while this waits.
+    private func fetch(_ ids: [String], now: Date) async {
+        let fetching = ids.compactMap { id in entries.firstIndex { $0.id == id } }.map { index in
             entries[index].schedule.recordAttempt(now: now)
             fetchingIDs.insert(entries[index].id)
+            return (id: entries[index].id, provider: entries[index].provider)
         }
-        await withTaskGroup(of: (Int, FetchOutcome).self) { group in
-            for index in indices {
-                let provider = entries[index].provider
+        await withTaskGroup(of: (String, FetchOutcome).self) { group in
+            for (id, provider) in fetching {
                 group.addTask {
                     do {
-                        return try await (index, .success(provider.fetchUsage()))
+                        return try await (id, .success(provider.fetchUsage()))
                     } catch let ProviderError.notAvailable(problem) {
-                        return (index, .notAvailable(problem))
+                        return (id, .notAvailable(problem))
                     } catch let ProviderError.rateLimited(retryAfter) {
-                        return (index, .rateLimited(retryAfter: retryAfter))
+                        return (id, .rateLimited(retryAfter: retryAfter))
                     } catch is CancellationError {
-                        return (index, .cancelled)
+                        return (id, .cancelled)
                     } catch let error as URLError where error.code == .cancelled {
-                        return (index, .cancelled)
+                        return (id, .cancelled)
                     } catch {
-                        return (index, .failed)
+                        return (id, .failed)
                     }
                 }
             }
-            for await (index, outcome) in group {
-                apply(outcome, at: index)
+            for await (id, outcome) in group {
+                apply(outcome, to: id)
             }
         }
         Analytics.updateProviderContext(
@@ -320,8 +355,9 @@ final class UsageStore {
         case cancelled
     }
 
-    private func apply(_ outcome: FetchOutcome, at index: Int) {
-        fetchingIDs.remove(entries[index].id)
+    private func apply(_ outcome: FetchOutcome, to id: String) {
+        fetchingIDs.remove(id)
+        guard let index = entries.firstIndex(where: { $0.id == id }) else { return }
         switch outcome {
         case let .success(snapshot):
             let previous = entries[index].snapshot

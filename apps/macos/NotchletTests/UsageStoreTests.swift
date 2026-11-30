@@ -245,4 +245,73 @@ struct UsageStoreTests {
         store.setEnabled("test-d", true)
         #expect(ids.map(store.isEnabled) == [false, true, true, true])
     }
+
+    private struct OtherProvider: UsageProvider {
+        let id: String
+        var name: String { id }
+        var isInstalled: Bool { true }
+        var logoAssetName: String { "ClaudeLogo" }
+        var authOptions: [AuthOption] { [] }
+        var signInHint: String { "" }
+
+        func fetchUsage() async throws -> UsageSnapshot {
+            throw ProviderError.notAvailable(.signedOut)
+        }
+    }
+
+    @Test func aProviderFoundLaterJoinsItsKindAndOnlyTakesAFreeSlot() {
+        let store = UsageStore(
+            providers: [StubProvider(id: "test-a", isInstalled: true), OtherProvider(id: "other")],
+            defaults: defaults
+        )
+        #expect(store.adopt([
+            StubProvider(id: "test-a", isInstalled: true),
+            StubProvider(id: "test-b", isInstalled: true),
+        ]))
+        #expect(store.entries.map(\.id) == ["test-a", "test-b", "other"])
+        #expect(store.isEnabled("test-b"))
+
+        // On by an earlier choice, but the slots are full.
+        defaults.set(true, forKey: UsageStore.enabledDefaultsKey("test-c"))
+        store.adopt([StubProvider(id: "test-c", isInstalled: true)])
+        #expect(store.entries.map(\.id) == ["test-a", "test-b", "test-c", "other"])
+        #expect(!store.isEnabled("test-c"))
+        #expect(["test-a", "test-b", "other"].allSatisfy(store.isEnabled))
+
+        #expect(!store.adopt([StubProvider(id: "test-c", isInstalled: true)]))
+    }
+
+    @Test func anAccountFoundAtLaunchNeverTakesASlotFromAnInstalledProvider() {
+        let store = UsageStore(
+            providers: [StubProvider(id: "test-a", isInstalled: true)]
+                + ["x", "y"].map { OtherProvider(id: $0) },
+            defaults: defaults
+        )
+        store.adopt([StubProvider(id: "test-b", isInstalled: true)])
+
+        #expect(store.entries.map(\.id) == ["test-a", "test-b", "x", "y"])
+        #expect(["test-a", "x", "y"].allSatisfy(store.isEnabled))
+        #expect(!store.isEnabled("test-b"))
+    }
+
+    @Test func aFetchInFlightLandsOnItsOwnProviderAfterAnInsert() async {
+        let gate = Gate()
+        let store = UsageStore(
+            providers: [StubProvider(id: "test-a", isInstalled: false), SlowProvider(gate: gate)],
+            defaults: defaults
+        )
+        store.refreshShownNow()
+        await gate.waitUntilStarted()
+
+        store.adopt([StubProvider(id: "test-b", isInstalled: false)])
+        await gate.finish()
+        while !store.fetchingIDs.isEmpty {
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+        store.suspend()
+
+        #expect(store.entries.map(\.id) == ["test-a", "test-b", "slow"])
+        #expect(store.entries[1].state == nil)
+        #expect(store.entries[2].state == .ok)
+    }
 }
