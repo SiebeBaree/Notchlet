@@ -25,7 +25,7 @@ final class UsageStore {
     }
 
     struct Entry: Identifiable {
-        let provider: any UsageProvider
+        var provider: any UsageProvider
         var snapshot: UsageSnapshot?
         var state: ProviderState?
         var schedule = RefreshSchedule()
@@ -116,11 +116,21 @@ final class UsageStore {
     /// A second Claude account, at launch or signed in since. Each goes
     /// after the last entry of its own type, so accounts stay together, and
     /// only ever takes a free slot: updating must never switch off a
-    /// provider someone was looking at. Returns whether any was new.
+    /// provider someone was looking at. A known provider is swapped in only
+    /// when which account reads a shared transcripts folder moved, so that
+    /// folder is never read twice; otherwise the one in place keeps its
+    /// cached token. Returns whether anything changed.
     @discardableResult
     func adopt(_ providers: [any UsageProvider]) -> Bool {
         var added = false
-        for provider in providers where !entries.contains(where: { $0.id == provider.id }) {
+        for provider in providers {
+            if let index = entries.firstIndex(where: { $0.id == provider.id }) {
+                if (entries[index].provider.history == nil) != (provider.history == nil) {
+                    entries[index].provider = provider
+                    added = true
+                }
+                continue
+            }
             let stored = defaults.object(forKey: Self.enabledDefaultsKey(provider.id)) as? Bool
             let enabled = (stored ?? provider.isInstalled) && canEnableMore
             let kind = ObjectIdentifier(type(of: provider))

@@ -69,7 +69,7 @@ enum AnalyticsEvent {
     /// one carries a hash of its folder's path, which stays on the Mac.
     var properties: [String: Any] {
         var properties = rawProperties
-        for key in ["provider", "key"] {
+        for key in ["provider", "key", "scope"] {
             if let value = properties[key] as? String {
                 properties[key] = Self.withoutAccount(value)
             }

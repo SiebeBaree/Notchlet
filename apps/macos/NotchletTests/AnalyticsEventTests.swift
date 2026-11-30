@@ -7,6 +7,8 @@ struct AnalyticsEventTests {
         #expect(state.properties["provider"] as? String == "claude-code")
         let setting = AnalyticsEvent.settingChanged(key: "provider_claude-code-bfc1769a_enabled", value: "true")
         #expect(setting.properties["key"] as? String == "provider_claude-code_enabled")
+        let scope = AnalyticsEvent.historyOpened(scope: "claude-code-bfc1769a")
+        #expect(scope.properties["scope"] as? String == "claude-code")
         #expect(AnalyticsEvent.withoutAccount("codex") == "codex")
     }
 

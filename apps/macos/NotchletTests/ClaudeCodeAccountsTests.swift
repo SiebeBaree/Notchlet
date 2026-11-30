@@ -81,6 +81,22 @@ struct ClaudeCodeAccountsTests {
         #expect(after.count == 2)
         #expect(after.last?.providerID == before.providerID)
         #expect(after.last?.label == "work")
+
+        // A login made with CLAUDE_CONFIG_DIR=~/.claude-a is under that name.
+        let link = home.appending(path: ".claude-a")
+        #expect(after.last?.links == [link])
+        let store = try ClaudeCodeCredentialStore(configDir: #require(after.last).configDir, links: [link])
+        #expect(store.keychainServices.contains(
+            "Claude Code-credentials-\(ClaudeCodeAccounts.hashPrefix(link.standardizedFileURL.path))"
+        ))
+    }
+
+    @Test func theSignInHintSurvivesTheShell() {
+        let plain = ClaudeCodeAccount(configDir: URL(filePath: "/tmp/claude-work"), label: "work")
+        let spaced = ClaudeCodeAccount(configDir: URL(filePath: "/tmp/claude work's"), label: "work's")
+
+        #expect(plain.shellPath == "/tmp/claude-work")
+        #expect(spaced.shellPath == #"'/tmp/claude work'\''s'"#)
     }
 
     @Test func aFolderLinkedToAnotherAccountsTranscriptsReadsNone() throws {

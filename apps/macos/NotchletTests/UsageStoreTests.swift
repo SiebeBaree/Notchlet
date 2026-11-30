@@ -281,6 +281,19 @@ struct UsageStoreTests {
         #expect(!store.adopt([StubProvider(id: "test-c", isInstalled: true)]))
     }
 
+    @Test func rediscoveryMovesWhichAccountReadsSharedTranscripts() {
+        let dir = URL(filePath: "/tmp/notchlet-shared")
+        let owner = ClaudeCodeAccount(configDir: dir, label: "shared")
+        var follower = owner
+        follower.ownsTranscripts = false
+        let store = UsageStore(providers: [ClaudeCodeUsageProvider(account: owner)], defaults: defaults)
+
+        #expect(!store.adopt([ClaudeCodeUsageProvider(account: owner)]))
+        #expect(store.adopt([ClaudeCodeUsageProvider(account: follower)]))
+        #expect(store.entries.count == 1)
+        #expect(store.entries[0].provider.history == nil)
+    }
+
     @Test func anAccountFoundAtLaunchNeverTakesASlotFromAnInstalledProvider() {
         let store = UsageStore(
             providers: [StubProvider(id: "test-a", isInstalled: true)]

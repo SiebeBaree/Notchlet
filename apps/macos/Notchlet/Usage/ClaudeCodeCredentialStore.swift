@@ -35,9 +35,13 @@ struct ClaudeCodeCredentialStore: Sendable {
     static let defaultConfigDir = FileManager.default.homeDirectoryForCurrentUser.appending(path: ".claude")
 
     let configDir: URL
+    /// Other paths to the same folder, each a spelling Claude Code may have
+    /// hashed.
+    let links: [URL]
 
-    init(configDir: URL = Self.defaultConfigDir) {
+    init(configDir: URL = Self.defaultConfigDir, links: [URL] = []) {
         self.configDir = configDir
+        self.links = links
     }
 
     /// A hash of the config directory is appended when it is not the
@@ -50,9 +54,9 @@ struct ClaudeCodeCredentialStore: Sendable {
         guard path != Self.defaultConfigDir.standardizedFileURL.path else {
             return ["Claude Code-credentials"]
         }
-        let resolved = configDir.resolvingSymlinksInPath().path
+        let spellings = [path, configDir.resolvingSymlinksInPath().path] + links.map(\.standardizedFileURL.path)
         var seen: Set<String> = []
-        return [path, path + "/", resolved, resolved + "/"]
+        return spellings.flatMap { [$0, $0 + "/"] }
             .filter { seen.insert($0).inserted }
             .map { "Claude Code-credentials-\(ClaudeCodeAccounts.hashPrefix($0))" }
     }

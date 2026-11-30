@@ -51,7 +51,7 @@ struct ClaudeCodeUsageProvider: HTTPUsageProvider {
         name = account.name
         signInHint = account.isDefault
             ? "Run claude to sign in"
-            : "Run CLAUDE_CONFIG_DIR=\(account.displayPath) claude to sign in"
+            : "Run CLAUDE_CONFIG_DIR=\(account.shellPath) claude to sign in"
         authOptions = account.isDefault
             ? [Self.keychainOption, Self.fileOption, Self.desktopOption]
             : [Self.keychainOption, Self.fileOption]
@@ -59,7 +59,7 @@ struct ClaudeCodeUsageProvider: HTTPUsageProvider {
             ? ClaudeCodeHistorySource(projectsDirectory: account.projectsDirectory) : nil
         secrets = account.ownsTranscripts
             ? ClaudeCodeSecretSource(projectsDirectory: account.projectsDirectory) : nil
-        store = ClaudeCodeCredentialStore(configDir: account.configDir)
+        store = ClaudeCodeCredentialStore(configDir: account.configDir, links: account.links)
     }
 
     /// Claude Code's saved answer belongs to its own login, so it stands in
