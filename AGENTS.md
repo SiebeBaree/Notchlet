@@ -64,6 +64,4 @@ Tagging releases the macOS app. CI archives, signs, notarizes, publishes the Git
    git push origin vX.Y.Z
    ```
 
-4. About twelve minutes later, update the cask in `SiebeBaree/homebrew-tap` with the new version and the DMG's `shasum -a 256`.
-
 To rehearse without publishing, run the release workflow by hand from the Actions tab. It stops before creating the release or touching the feed.
