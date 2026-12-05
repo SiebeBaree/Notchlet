@@ -19,12 +19,6 @@ Hover the notch to see how much of your Claude Code, Codex, Cursor and OpenCode 
 
 <a href="https://github.com/SiebeBaree/Notchlet/releases/latest"><img src="https://img.shields.io/badge/Download%20for%20macOS-000000?style=for-the-badge&logo=apple&logoColor=white" alt="Download for macOS"></a>
 
-Or with Homebrew:
-
-```sh
-brew install --cask SiebeBaree/tap/notchlet
-```
-
 Or build it yourself:
 
 ```sh
