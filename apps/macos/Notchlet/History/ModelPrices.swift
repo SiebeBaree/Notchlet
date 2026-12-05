@@ -244,6 +244,12 @@ nonisolated enum ModelPrices {
             cacheWrite1h: 0.25
         ),
 
+        // Open models OpenCode Go hosts, at its rates, checked December 5, 2026:
+        // https://opencode.ai/inference/go/v1/models
+        "glm-5.4": ModelPrice(input: 1.4, output: 4.4, cacheRead: 0.26, cacheWrite5m: 1.4, cacheWrite1h: 1.4),
+        "minimax-m4": ModelPrice(input: 0.8, output: 3.1, cacheRead: 0.05, cacheWrite5m: 0.8, cacheWrite1h: 0.8),
+        "qwen4-max": ModelPrice(input: 1.5, output: 4.5, cacheRead: 0.075, cacheWrite5m: 1.875, cacheWrite1h: 3),
+
         // Cursor's own models and its router, as the usage export names them.
         "auto": .cursor(input: 1.25, output: 6, cacheRead: 0.25, cacheWrite: 1.25),
         "composer-1": .cursor(input: 1.25, output: 10, cacheRead: 0.125, cacheWrite: 1.25),
