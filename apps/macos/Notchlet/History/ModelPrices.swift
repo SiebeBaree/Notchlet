@@ -54,7 +54,7 @@ nonisolated struct ModelPrice: Hashable, Sendable {
 /// unpriced model is named in the pane instead. Kept by hand because the
 /// public catalogs lag new models by weeks. Standard short-context rates;
 /// daily token totals cannot determine per-request context or service tiers.
-/// Latest OpenAI and Anthropic model rates checked November 22, 2026:
+/// Latest OpenAI and Anthropic model rates checked December 5, 2026:
 /// https://developers.openai.com/api/docs/pricing
 /// https://platform.claude.com/docs/en/about-claude/pricing
 nonisolated enum ModelPrices {
@@ -162,6 +162,7 @@ nonisolated enum ModelPrices {
         "gpt-5.5": .openAI(input: 5, output: 30, cacheRead: 0.5),
         "gpt-5.5-fast": .openAI(input: 12.5, output: 75, cacheRead: 1.25),
         "gpt-5.5-pro": .openAI(input: 30, output: 180, cacheRead: 3),
+        // GPT-5.6 Sol's promotion ended November 30, 2026. `laterRates` holds the list price.
         "gpt-5.6-sol": .openAI(input: 4, output: 20, cacheRead: 0.4, cacheWrite: 5),
         "gpt-5.6-sol-fast": .openAI(input: 8, output: 40, cacheRead: 0.8, cacheWrite: 10),
         "gpt-5.6-terra": .openAI(input: 2, output: 12, cacheRead: 0.2, cacheWrite: 2.5),
@@ -192,7 +193,7 @@ nonisolated enum ModelPrices {
         "gpt-5.6-cyber": .openAI(input: 12.5, output: 75, cacheRead: 1.25, cacheWrite: 15.625),
         "gpt-6-cyber": .openAI(input: 20, output: 100, cacheRead: 2, cacheWrite: 25),
 
-        // Google text rates checked November 22, 2026. Storage time is absent from the logs.
+        // Google text rates checked December 5, 2026. Storage time is absent from the logs.
         // https://ai.google.dev/gemini-api/docs/pricing
         // Argon, Carbon and Flash 3.6 through 3.8 are on promotional rates.
         // `laterRates` holds what they cost after.
@@ -264,6 +265,8 @@ nonisolated enum ModelPrices {
         let gemini4 = ModelPrice(input: 4, output: 20, cacheRead: 0.2, cacheWrite5m: 4, cacheWrite1h: 4)
         let flash = ModelPrice(input: 1.5, output: 7.5, cacheRead: 0.15, cacheWrite5m: 1.5, cacheWrite1h: 1.5)
         return [
+            "gpt-5.6-sol": (december, .openAI(input: 5, output: 30, cacheRead: 0.5, cacheWrite: 6.25)),
+            "gpt-5.6-sol-fast": (december, .openAI(input: 10, output: 60, cacheRead: 1, cacheWrite: 12.5)),
             "gpt-6.2-astra-ultrafast": (march, .openAI(input: 48, output: 240, cacheRead: 2.4, cacheWrite: 60)),
             "gpt-6.2-sol-ultrafast": (march, .openAI(input: 12, output: 60, cacheRead: 0.6, cacheWrite: 15)),
             "gemini-4-argon": (december, gemini4),
@@ -275,7 +278,7 @@ nonisolated enum ModelPrices {
     }()
 
     /// Cursor rates can differ from the vendor's API. Scope these to Cursor history.
-    /// Checked November 22, 2026: https://cursor.com/docs/models-and-pricing
+    /// Checked December 5, 2026: https://cursor.com/docs/models-and-pricing
     /// A dash in the cache-write column means ordinary input, with no separate write fee.
     private static let cursorTable: [String: ModelPrice] = [
         "grok-4.5": .cursor(input: 2, output: 6, cacheRead: 0.5, cacheWrite: 2),

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.8.1
+
+- Price GPT-5.6 Sol at its list rate from December 1, when its promotion
+  ended. Earlier days keep the promotional rate.
+
 ## 0.8.0
 
 - Show several Claude accounts side by side. Notchlet finds every config
