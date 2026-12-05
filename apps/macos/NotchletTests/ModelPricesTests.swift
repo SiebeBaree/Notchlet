@@ -259,6 +259,16 @@ struct ModelPricesTests {
         #expect(ModelPrices.cost(of: cursor) == 7.5)
     }
 
+    @Test func openCodeGoModelsArePriced() throws {
+        let day = try #require(DayKey("2026-12-05"))
+        let tokens = TokenCount(input: 1_000_000, cacheRead: 1_000_000, cacheWrite5m: 1_000_000, output: 1_000_000)
+        let costs = ["glm-5.4": 7.46, "minimax-m4": 4.75, "qwen4-max": 7.95]
+        for (model, cost) in costs {
+            let row = DailyUsage(day: day, providerID: "opencode", model: model, requests: 1, tokens: tokens)
+            #expect(abs((ModelPrices.cost(of: row) ?? 0) - cost) < 1e-9, "\(model)")
+        }
+    }
+
     @Test func unknownModelsStayUnpriced() {
         #expect(ModelPrices.price(for: "codex-auto-review") == nil)
         #expect(ModelPrices.price(for: "gpt-5.7-mini") == nil)
