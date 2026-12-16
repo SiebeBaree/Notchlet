@@ -162,6 +162,7 @@ struct ModelPricesTests {
         ("Kimi K3", 3.0, 15.0, 0.3),
         ("muse-spark-1.3-minimal", 1.25, 4.25, 0.15),
         ("Muse Spark 1.3 Extra High", 1.25, 4.25, 0.15),
+        ("Muse Ember 1.1", 0.0, 0.0, 0.0),
         ("Muse Wonder", 4.0, 20.0, 0.2),
     ])
     func cursorRatesMatchItsPublishedTable(label: String, input: Double, output: Double, read: Double) throws {
@@ -264,7 +265,14 @@ struct ModelPricesTests {
     @Test func openCodeGoModelsArePriced() throws {
         let day = try #require(DayKey("2026-12-05"))
         let tokens = TokenCount(input: 1_000_000, cacheRead: 1_000_000, cacheWrite5m: 1_000_000, output: 1_000_000)
-        let costs = ["glm-5.4": 7.46, "minimax-m4": 4.75, "qwen4-max": 7.95]
+        let costs = [
+            "glm-5.4": 7.46,
+            "minimax-m4": 4.75,
+            "qwen4-max": 7.95,
+            "deepseek-v4.1-flash": 0.903,
+            "deepseek-v4.1-flash-fast": 1.806,
+            "muse-ember-1.1": 0.492,
+        ]
         for (model, cost) in costs {
             let row = DailyUsage(day: day, providerID: "opencode", model: model, requests: 1, tokens: tokens)
             #expect(abs((ModelPrices.cost(of: row) ?? 0) - cost) < 1e-9, "\(model)")

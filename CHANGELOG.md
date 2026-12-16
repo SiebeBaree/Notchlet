@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.8.4
+
+- Price DeepSeek V4.1 Flash, including Fast, and Muse Ember 1.1 when OpenCode
+  Go runs them. Muse Ember 1.1 is free in Cursor.
+
 ## 0.8.3
 
 - Add GPT-6.3 Astra pricing, including Fast.
