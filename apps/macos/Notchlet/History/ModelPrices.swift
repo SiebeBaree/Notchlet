@@ -247,10 +247,32 @@ nonisolated enum ModelPrices {
             cacheWrite1h: 0.25
         ),
 
-        // Open models OpenCode Go hosts, at its rates, checked December 5, 2026:
+        // Open models OpenCode Go hosts, at its rates, checked December 16, 2026:
         // https://opencode.ai/inference/go/v1/models
+        // DeepSeek doubles weekday peak hours (UTC), which daily totals cannot see.
+        "deepseek-v4.1-flash": ModelPrice(
+            input: 0.15,
+            output: 0.6,
+            cacheRead: 0.003,
+            cacheWrite5m: 0.15,
+            cacheWrite1h: 0.15
+        ),
+        "deepseek-v4.1-flash-fast": ModelPrice(
+            input: 0.3,
+            output: 1.2,
+            cacheRead: 0.006,
+            cacheWrite5m: 0.3,
+            cacheWrite1h: 0.3
+        ),
         "glm-5.4": ModelPrice(input: 1.4, output: 4.4, cacheRead: 0.26, cacheWrite5m: 1.4, cacheWrite1h: 1.4),
         "minimax-m4": ModelPrice(input: 0.8, output: 3.1, cacheRead: 0.05, cacheWrite5m: 0.8, cacheWrite1h: 0.8),
+        "muse-ember-1.1": ModelPrice(
+            input: 0.07,
+            output: 0.35,
+            cacheRead: 0.002,
+            cacheWrite5m: 0.07,
+            cacheWrite1h: 0.07
+        ),
         "qwen4-max": ModelPrice(input: 1.5, output: 4.5, cacheRead: 0.075, cacheWrite5m: 1.875, cacheWrite1h: 3),
 
         // Cursor's own models and its router, as the usage export names them.
@@ -287,7 +309,7 @@ nonisolated enum ModelPrices {
     }()
 
     /// Cursor rates can differ from the vendor's API. Scope these to Cursor history.
-    /// Checked December 5, 2026: https://cursor.com/docs/models-and-pricing
+    /// Checked December 16, 2026: https://docs.grok.com/build/agents-window/models-and-pricing
     /// A dash in the cache-write column means ordinary input, with no separate write fee.
     private static let cursorTable: [String: ModelPrice] = [
         "grok-4.5": .cursor(input: 2, output: 6, cacheRead: 0.5, cacheWrite: 2),
@@ -310,6 +332,8 @@ nonisolated enum ModelPrices {
         "kimi-k2.7-code": .cursor(input: 0.95, output: 4, cacheRead: 0.19, cacheWrite: 0.95),
         "kimi-k3": .cursor(input: 3, output: 15, cacheRead: 0.3, cacheWrite: 3),
         "muse-spark-1.3": .cursor(input: 1.25, output: 4.25, cacheRead: 0.15, cacheWrite: 1.25),
+        // Free in Cursor, unlike on OpenCode Go.
+        "muse-ember-1.1": .cursor(input: 0, output: 0, cacheRead: 0, cacheWrite: 0),
         "muse-wonder": .cursor(input: 4, output: 20, cacheRead: 0.2, cacheWrite: 4),
     ]
 }
