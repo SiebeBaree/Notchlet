@@ -1,6 +1,6 @@
 # notchlet-website
 
-The marketing site for Notchlet, a macOS app that lives in the notch and shows your usage of AI tools like Claude Code, Codex, Cursor and OpenCode. Hover over the notch and it expands to show how much of your plan you have used.
+The marketing site for Notchlet, a macOS app that lives in the notch and shows your usage of AI tools like Claude Code, Codex, Grok Build (formerly Cursor) and OpenCode. Hover over the notch and it expands to show how much of your plan you have used.
 
 Right now this is a single landing page counting down to launch. A login system arrives in a few weeks, which is why the database, rate limiting and the `(app)` route group are wired up but unused.
 

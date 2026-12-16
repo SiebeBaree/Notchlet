@@ -164,7 +164,7 @@ const rotation: Record<Exclude<SecretKind, "public">, (guide: Guide | undefined)
                     </p>
                     <p>
                         Not sure where it lives? Search the project for the first characters Notchlet showed you. In VS
-                        Code and Cursor that is Cmd Shift F.
+                        Code and Grok Build that is Cmd Shift F.
                     </p>
                 </>
             ),

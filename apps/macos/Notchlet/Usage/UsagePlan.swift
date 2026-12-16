@@ -43,15 +43,17 @@ nonisolated struct UsagePlan: Codable, Equatable, Sendable {
         }
     }
 
-    /// The `membershipType` in Cursor's usage response.
+    /// The `membershipType` in Grok Build's usage response. The strings the
+    /// endpoint sends are unchanged; only the names shown on the image moved
+    /// with the rename.
     static func cursor(membershipType: String?) -> UsagePlan? {
         switch membershipType?.lowercased().replacingOccurrences(of: "-", with: "_") {
-        case "pro": UsagePlan(name: "Cursor Pro", monthlyPrice: 20)
-        case "pro_plus", "proplus": UsagePlan(name: "Cursor Pro+", monthlyPrice: 60)
-        case "ultra": UsagePlan(name: "Cursor Ultra", monthlyPrice: 200)
-        case "free", "free_trial": UsagePlan(name: "Cursor Free", monthlyPrice: nil)
-        case "team", "teams": UsagePlan(name: "Cursor Teams", monthlyPrice: nil)
-        case "enterprise": UsagePlan(name: "Cursor Enterprise", monthlyPrice: nil)
+        case "pro": UsagePlan(name: "Grok Build Pro", monthlyPrice: 20)
+        case "pro_plus", "proplus": UsagePlan(name: "Grok Build Pro+", monthlyPrice: 60)
+        case "ultra": UsagePlan(name: "Grok Build Ultra", monthlyPrice: 200)
+        case "free", "free_trial": UsagePlan(name: "Grok Build Free", monthlyPrice: nil)
+        case "team", "teams": UsagePlan(name: "Grok Build Teams", monthlyPrice: nil)
+        case "enterprise": UsagePlan(name: "Grok Build Enterprise", monthlyPrice: nil)
         default: nil
         }
     }

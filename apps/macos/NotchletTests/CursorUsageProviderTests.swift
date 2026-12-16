@@ -28,7 +28,7 @@ struct CursorUsageProviderTests {
         let cycleEnd = try #require(ISO8601DateFormatter().date(from: "2026-09-15T00:00:00Z"))
 
         #expect(windows.map(\.id) == ["total", "cursor-models", "other-models"])
-        #expect(windows.map(\.label) == ["Monthly", "Cursor models", "Other models"])
+        #expect(windows.map(\.label) == ["Monthly", "Grok Build models", "Other models"])
         #expect(windows.map(\.usedFraction) == [0.75, 0.125, 0.97])
         #expect(windows.allSatisfy { $0.duration == 31 * 24 * 3600 })
         #expect(windows.allSatisfy { $0.resetsAt == cycleEnd })

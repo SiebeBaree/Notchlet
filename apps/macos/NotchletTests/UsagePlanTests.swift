@@ -31,7 +31,7 @@ struct UsagePlanTests {
 
     @Test func cursorPlanComesFromTheResponse() {
         let data = Data(#"{"membershipType": "pro", "individualUsage": {}}"#.utf8)
-        #expect(CursorUsageProvider().plan(from: data) == UsagePlan(name: "Cursor Pro", monthlyPrice: 20))
+        #expect(CursorUsageProvider().plan(from: data) == UsagePlan(name: "Grok Build Pro", monthlyPrice: 20))
         #expect(UsagePlan.cursor(membershipType: "pro_plus")?.monthlyPrice == 60)
         #expect(UsagePlan.cursor(membershipType: "ultra")?.monthlyPrice == 200)
         #expect(UsagePlan.cursor(membershipType: "enterprise")?.monthlyPrice == nil)

@@ -108,7 +108,7 @@ enum UsageCopy {
         }
     }
 
-    /// "Claude Code, Codex, Cursor or OpenCode" for the card with no
+    /// "Claude Code, Codex, Grok Build or OpenCode" for the card with no
     /// provider on.
     static func noProviderText(names: [String]) -> String {
         let list = names.isEmpty ? "an agent CLI" : list(names, conjunction: "or")

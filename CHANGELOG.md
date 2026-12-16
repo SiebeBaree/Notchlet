@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Name the provider Grok Build, formerly Cursor. The gauges, settings and
+  the expired-login line use the new name. Saved logins, limits and the
+  cube logo stay as they are.
+
 ## 0.8.3
 
 - Add GPT-6.3 Astra pricing, including Fast.

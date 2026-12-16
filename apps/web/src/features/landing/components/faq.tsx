@@ -8,7 +8,7 @@ const questions: FaqItem[] = [
     },
     {
         q: "Do I need an account or API key?",
-        a: "You do not need a Notchlet account. It uses the provider logins already on your Mac. Cursor and OpenCode also support a token or key added in settings.",
+        a: "You do not need a Notchlet account. It uses the provider logins already on your Mac. Grok Build and OpenCode also support a token or key added in settings.",
     },
     {
         q: "Does checking usage use my allowance?",
@@ -16,7 +16,7 @@ const questions: FaqItem[] = [
     },
     {
         q: "Which tools does it support?",
-        a: "Claude Code, Codex, Cursor and OpenCode Go, with up to three providers visible at once. OpenCode Zen credits are not supported.",
+        a: "Claude Code, Codex, Grok Build (formerly Cursor) and OpenCode Go, with up to three providers visible at once. OpenCode Zen credits are not supported.",
     },
     {
         q: "What does Notchlet send from my Mac?",
@@ -24,7 +24,7 @@ const questions: FaqItem[] = [
     },
     {
         q: "Where does my usage history come from?",
-        a: "It comes from your tools' logs and usage records: Claude Code transcripts, Codex sessions, OpenCode's local database and Cursor's usage export. Cost is estimated at API list prices and is not your subscription bill.",
+        a: "It comes from your tools' logs and usage records: Claude Code transcripts, Codex sessions, OpenCode's local database and Grok Build's usage export. Cost is estimated at API list prices and is not your subscription bill.",
     },
 ];
 

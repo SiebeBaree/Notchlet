@@ -26,7 +26,7 @@ export function HeroCopy() {
                     Know before you hit the limit.
                 </h1>
                 <p className="mt-4 max-w-xl text-sm leading-relaxed text-balance text-white/85 [text-shadow:0_1px_10px_rgba(5,15,45,0.5)] sm:mt-5 sm:text-base">
-                    Notchlet shows your Claude Code, Codex, Cursor and OpenCode usage in the notch, with the time until
+                    Notchlet shows your Claude Code, Codex, Grok Build and OpenCode usage in the notch, with the time until
                     each limit resets.
                 </p>
 

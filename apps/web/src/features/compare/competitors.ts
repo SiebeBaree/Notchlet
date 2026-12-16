@@ -24,7 +24,7 @@ export const rows: { key: keyof Facts; label: string }[] = [
 
 export const notchlet: Facts = {
     livesIn: "The notch, expanding on hover.",
-    tracks: "Claude Code, Codex, Cursor and OpenCode, three at a time.",
+    tracks: "Claude Code, Codex, Grok Build and OpenCode, three at a time.",
     reads: "Saved provider logins or pasted credentials, then provider usage APIs.",
     history:
         "Token counts, estimated API cost, a yearly activity graph and per-model usage from local logs and provider records.",
@@ -55,7 +55,7 @@ export const competitors: Competitor[] = [
             "Compare CodexBar and Notchlet for provider support, usage history, sign-in and macOS compatibility.",
         source: { label: "its README", href: "https://github.com/steipete/CodexBar", checked: "Sep 13, 2026" },
         summary:
-            "CodexBar monitors a broad range of AI providers from the menu bar. Notchlet focuses on Claude Code, Codex, Cursor and OpenCode, with usage gauges and history in the notch.",
+            "CodexBar monitors a broad range of AI providers from the menu bar. Notchlet focuses on Claude Code, Codex, Grok Build and OpenCode, with usage gauges and history in the notch.",
         facts: {
             livesIn: "Menu bar. Linux desktop and CLI versions are also available.",
             tracks: "Codex, Claude, Cursor, Gemini, Copilot and many other providers.",
@@ -74,7 +74,7 @@ export const competitors: Competitor[] = [
         pickUs: [
             "You want usage in the notch.",
             "You want a local activity archive and PNG sharing.",
-            "You use Claude Code, Codex, Cursor or OpenCode Go.",
+            "You use Claude Code, Codex, Grok Build or OpenCode Go.",
         ],
     },
     {

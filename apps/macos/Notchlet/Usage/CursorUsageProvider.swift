@@ -1,20 +1,23 @@
 import Foundation
 
-/// Reads the token Cursor.app keeps in its state database and calls the
-/// endpoint behind the dashboard's usage page, which takes the token as the
-/// `WorkosCursorSessionToken` cookie prefixed with the user id from its
-/// `sub` claim. Included usage is a monthly budget in two pools, Cursor's
-/// own models and third-party models, on one billing cycle; on-demand
-/// spend past it is a bill, not a limit, and is left out. The token is
-/// never refreshed: Cursor.app rotates it itself.
+/// Reads the token the Grok Build app (formerly Cursor) keeps in Cursor's
+/// state database, opening it with the app's keychain key when the app
+/// sealed it (see `CursorAppToken`), and calls the endpoint behind the
+/// dashboard's usage page, which takes the token as the `WorkosCursorSessionToken` cookie prefixed
+/// with the user id from its `sub` claim. Included usage is a monthly
+/// budget in two pools, Grok Build's own models and third-party models, on
+/// one billing cycle; on-demand spend past it is a bill, not a limit, and
+/// is left out. The token is never refreshed: the app rotates it itself.
+/// The provider id, cookie and on-disk paths stay so a saved login still
+/// works after the rename.
 struct CursorUsageProvider: HTTPUsageProvider {
     let id = "cursor"
-    let name = "Cursor"
+    let name = "Grok Build"
     let logoAssetName = "CursorLogo"
     let usageURL = URL(string: "https://cursor.com/api/usage-summary")!
-    let signInHint = "Sign in to Cursor, or paste a session token"
+    let signInHint = "Sign in to Grok Build, or paste a session token"
 
-    static let appOption = AuthOption(id: "app", label: "Cursor app")
+    static let appOption = AuthOption(id: "app", label: "Grok Build app")
     static let tokenOption = AuthOption(id: "token", label: "Pasted token", secretName: "session token")
     let authOptions = [Self.appOption, Self.tokenOption]
     let history: (any UsageHistorySource)? = CursorHistorySource()
@@ -30,16 +33,21 @@ struct CursorUsageProvider: HTTPUsageProvider {
         try await Self.sessionHeaders(for: option)
     }
 
+    func retryCredentialAccess() {
+        CursorAppToken.shared.retryAccess()
+    }
+
     /// The history source sends the same cookie to the usage export.
     static func sessionHeaders(for option: AuthOption) async throws -> [String: String] {
-        let token: String? = if option.id == tokenOption.id {
-            await PastedSecrets.read(providerID: "cursor", optionID: option.id)
-        } else {
-            await CredentialSupport.sqliteValue(
-                homePath: stateDatabase,
-                table: "ItemTable",
-                key: "cursorAuth/accessToken"
-            )
+        var token: String?
+        if option.id == tokenOption.id {
+            token = await PastedSecrets.read(providerID: "cursor", optionID: option.id)
+        } else if let stored = await CredentialSupport.sqliteValue(
+            homePath: stateDatabase,
+            table: "ItemTable",
+            key: "cursorAuth/accessToken"
+        ) {
+            token = try await CursorAppToken.shared.token(from: stored)
         }
         guard let token else {
             throw ProviderError.notAvailable(.signedOut)
@@ -50,7 +58,7 @@ struct CursorUsageProvider: HTTPUsageProvider {
         return ["Accept": "application/json", "Cookie": cookie]
     }
 
-    /// Takes the bare JWT Cursor.app stores, or the cookie as copied from a
+    /// Takes the bare JWT the app stores, or the cookie as copied from a
     /// browser: the value alone or with its name, separator raw or
     /// percent-encoded. Nil when the token is expired or has no subject.
     static func sessionCookie(token: String, now: Date = .now) -> String? {
@@ -125,7 +133,7 @@ struct CursorUsageProvider: HTTPUsageProvider {
         let plan = response.individualUsage?.plan
         let pools = [
             window("total", "Monthly", percent: plan?.totalPercentUsed),
-            window("cursor-models", "Cursor models", percent: plan?.autoPercentUsed),
+            window("cursor-models", "Grok Build models", percent: plan?.autoPercentUsed),
             window("other-models", "Other models", percent: plan?.apiPercentUsed),
         ].compactMap(\.self)
         if !pools.isEmpty {
