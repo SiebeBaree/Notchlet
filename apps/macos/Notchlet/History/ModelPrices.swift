@@ -309,7 +309,8 @@ nonisolated enum ModelPrices {
     }()
 
     /// Cursor rates can differ from the vendor's API. Scope these to Cursor history.
-    /// Checked December 16, 2026: https://docs.grok.com/build/agents-window/models-and-pricing
+    /// Checked December 16, 2026: https://cursor.com/docs/models-and-pricing
+    /// (it now redirects to Grok Build's page, which lists the same table).
     /// A dash in the cache-write column means ordinary input, with no separate write fee.
     private static let cursorTable: [String: ModelPrice] = [
         "grok-4.5": .cursor(input: 2, output: 6, cacheRead: 0.5, cacheWrite: 2),
