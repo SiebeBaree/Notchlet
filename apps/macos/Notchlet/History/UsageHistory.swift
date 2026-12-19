@@ -356,12 +356,10 @@ final class UsageHistory {
         ledger(scope).byDay(span)
     }
 
-    /// The latest of the providers' coverage starts: before it the sum is
-    /// missing a provider, and a partial day would read as a quiet one. Nil
-    /// until every provider has an archive.
+    /// The earliest of the providers' coverage starts, so a provider used
+    /// for the first time today never hides the months the others know. A
+    /// day before another provider's start shows only what is known.
     func coverageStart(_ scope: Scope) -> DayKey? {
-        let ids = providerIDs(in: scope)
-        let starts = ids.compactMap { histories[$0]?.archive.coverageStart }
-        return starts.count == ids.count ? starts.max() : nil
+        providerIDs(in: scope).compactMap { histories[$0]?.archive.coverageStart }.min()
     }
 }
