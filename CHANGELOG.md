@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Add Antigravity. Its limits come from the `agy` CLI and its history from
+  the editor's and the CLI's conversation transcripts.
+
 ## 0.8.5
 
 - Add Gemini Helium pricing.

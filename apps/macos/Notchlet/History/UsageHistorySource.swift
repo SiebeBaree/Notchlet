@@ -42,17 +42,21 @@ actor LogDirectoryReader<Parser: LogLineParser> {
     private nonisolated static var parallelism: Int { 4 }
 
     private let roots: [URL]
+    /// Only files with this exact name, when a CLI keeps other JSONL beside its log.
+    private let fileName: String?
     private var cache: [String: Cached] = [:]
     private(set) var revision: UInt64 = 0
     private var retainedSince: Date?
 
-    init(roots: [URL]) {
+    init(roots: [URL], fileName: String? = nil) {
         self.roots = roots
+        self.fileName = fileName
     }
 
     func events(since: Date?) async throws -> [UsageEvent] {
         try Task.checkCancellation()
         let files = LogFiles.list(under: roots, withExtension: "jsonl", modifiedSince: since)
+            .filter { fileName == nil || $0.url.lastPathComponent == fileName }
         try Task.checkCancellation()
         var kept: [String: Cached] = [:]
         var jobs: [(url: URL, from: Cached)] = []

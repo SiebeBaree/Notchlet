@@ -6,16 +6,21 @@ nonisolated enum ChildProcess {
     struct Exit: Sendable {
         let status: Int32
         let output: Data
+        /// Empty unless the run asked for it.
+        var errorOutput = Data()
     }
 
     /// `input` goes to stdin. `background` moves the child to the
     /// background tier, what `taskpolicy -b` does: CPU and I/O throttled
-    /// the way Time Machine is. Throws on launch or I/O failure and cancellation.
+    /// the way Time Machine is. `capturesErrors` keeps stderr for a tool
+    /// that only explains a failure there. Throws on launch or I/O failure
+    /// and cancellation.
     static func run(
         _ executable: URL,
         _ arguments: [String],
         input: Data? = nil,
         background: Bool = false,
+        capturesErrors: Bool = false,
         environment: [String: String]? = nil,
         currentDirectory: URL? = nil
     ) async throws -> Exit {
@@ -32,7 +37,8 @@ nonisolated enum ChildProcess {
                 process.currentDirectoryURL = currentDirectory
                 let stdout = Pipe()
                 process.standardOutput = stdout
-                process.standardError = FileHandle.nullDevice
+                let stderr = capturesErrors ? Pipe() : nil
+                process.standardError = stderr ?? FileHandle.nullDevice
                 let stdin = input.map { _ in Pipe() }
                 defer { try? stdin?.fileHandleForWriting.close() }
                 if let stdin {
@@ -46,6 +52,11 @@ nonisolated enum ChildProcess {
                 try child.launch()
                 if background {
                     setpriority(PRIO_DARWIN_PROCESS, id_t(process.processIdentifier), PRIO_DARWIN_BG)
+                }
+                // Drained alongside stdout: a child blocked on a full stderr
+                // pipe would never close stdout.
+                let errorRead = stderr.map { pipe in
+                    Task.detached { (try? pipe.fileHandleForReading.readToEnd()) ?? Data() }
                 }
                 let output: Data
                 do {
@@ -61,7 +72,8 @@ nonisolated enum ChildProcess {
                     throw error
                 }
                 process.waitUntilExit()
-                return Exit(status: process.terminationStatus, output: output)
+                let errorOutput = await errorRead?.value ?? Data()
+                return Exit(status: process.terminationStatus, output: output, errorOutput: errorOutput)
             }.result
             // Cancellation can break a pending write with EPIPE. Callers need
             // to distinguish their own cancellation from a helper failure.

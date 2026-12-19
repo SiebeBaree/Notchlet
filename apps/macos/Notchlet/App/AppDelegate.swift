@@ -69,6 +69,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             CodexUsageProvider(),
             CursorUsageProvider(),
             OpenCodeUsageProvider(),
+            AntigravityUsageProvider(),
         ])
         store.adopt(Array(claude.dropFirst()))
         store.discoverProviders = {
