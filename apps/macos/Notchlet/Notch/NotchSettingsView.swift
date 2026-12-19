@@ -6,6 +6,8 @@ struct NotchSettingsView: View {
     private enum Page: Equatable {
         case main
         case providers
+        /// A provider with several accounts.
+        case accounts(kind: String)
         case provider(String)
         case alerts
     }
@@ -43,11 +45,21 @@ struct NotchSettingsView: View {
             mainPage
         case .providers:
             providersPage
+        case let .accounts(kind):
+            AccountsSettingsPage(store: store, kind: kind, open: { show(.provider($0)) }, back: { show(.providers) })
         case let .provider(id):
-            ProviderSettingsPage(store: store, providerID: id) { show(.providers) }
+            ProviderSettingsPage(store: store, providerID: id) { show(page(above: id)) }
         case .alerts:
             AlertSettingsPage(store: store, alerts: alerts) { show(.main) }
         }
+    }
+
+    /// An account goes back to its provider's list of accounts.
+    private func page(above providerID: String) -> Page {
+        guard let kind = store.entries.first(where: { $0.id == providerID })?.provider.kind,
+              store.entries.filter({ $0.provider.kind == kind }).count > 1
+        else { return .providers }
+        return .accounts(kind: kind)
     }
 
     private func show(_ page: Page) {
@@ -56,31 +68,42 @@ struct NotchSettingsView: View {
         }
     }
 
+    /// One row per provider; its accounts are a level down.
     private var providersPage: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        let kinds = store.entries.map(\.provider.kind).reduce(into: [String]()) { kinds, kind in
+            if !kinds.contains(kind) {
+                kinds.append(kind)
+            }
+        }
+        return VStack(alignment: .leading, spacing: 10) {
             HoverTextButton("Back") { show(.main) }
-            ForEach(store.entries) { entry in
+            ForEach(kinds, id: \.self) { kind in
+                let entries = store.entries.filter { $0.provider.kind == kind }
                 HStack(spacing: 7) {
                     HStack(spacing: 7) {
-                        BrandRow(provider: entry.provider, muted: true)
+                        BrandRow(provider: entries[0].provider, muted: true)
+                        if entries.count > 1 {
+                            Text("\(entries.count) accounts")
+                                .font(.system(size: 10.5))
+                                .foregroundStyle(.white.opacity(0.4))
+                        }
                         Image(systemName: "chevron.right")
                             .font(.system(size: 8, weight: .semibold))
                             .foregroundStyle(.white.opacity(0.45))
                         Spacer()
                     }
                     .contentShape(.rect)
-                    .onTapGesture { show(.provider(entry.id)) }
-                    ProviderToggle(store: store, entry: entry)
+                    .onTapGesture { show(entries.count > 1 ? .accounts(kind: kind) : .provider(entries[0].id)) }
+                    KindToggle(store: store, kind: kind)
                 }
             }
-            if !store.canEnableMore, store.entries.contains(where: { !store.isEnabled($0.id) }) {
+            if store.enabledKinds.count >= UsageStore.maxActiveProviders, kinds.count > store.enabledKinds.count {
                 Text("Up to \(UsageStore.maxActiveProviders) at once. Turn one off to add another.")
                     .font(.system(size: 10))
                     .foregroundStyle(.white.opacity(0.4))
             }
         }
-        // Where someone who just signed in to another Claude account looks
-        // for it.
+        // Where someone who just signed in to another account looks for it.
         .onAppear { store.rediscover() }
     }
 
@@ -350,6 +373,6 @@ struct ProviderToggle: View {
         .labelsHidden()
         .toggleStyle(.switch)
         .controlSize(.mini)
-        .disabled(!store.isEnabled(entry.id) && !store.canEnableMore)
+        .disabled(!store.isEnabled(entry.id) && !store.canEnable(entry.provider.kind))
     }
 }

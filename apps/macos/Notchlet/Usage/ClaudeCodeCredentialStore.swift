@@ -58,7 +58,7 @@ struct ClaudeCodeCredentialStore: Sendable {
         var seen: Set<String> = []
         return spellings.flatMap { [$0, $0 + "/"] }
             .filter { seen.insert($0).inserted }
-            .map { "Claude Code-credentials-\(ClaudeCodeAccounts.hashPrefix($0))" }
+            .map { "Claude Code-credentials-\(AccountFolders.hashPrefix($0))" }
     }
 
     /// Anything Claude Code would not accept falls back to its placeholder.

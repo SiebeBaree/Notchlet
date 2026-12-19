@@ -21,7 +21,7 @@ struct ClaudeCodeSecretSourceTests {
         let lastWeek = Date.now.addingTimeInterval(-7 * 24 * 3600)
         try FileManager.default.setAttributes([.modificationDate: lastWeek], ofItemAtPath: stale.path)
 
-        let source = ClaudeCodeSecretSource(projectsDirectory: root)
+        let source = ClaudeCodeSecretSource(projectsDirectories: [root])
         guard case let .files(everything) = try await source.input(since: nil) else {
             Issue.record("expected files")
             return

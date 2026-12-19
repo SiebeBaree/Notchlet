@@ -24,9 +24,9 @@ struct ClaudeCodeAccountsTests {
         try Data(json.utf8).write(to: url)
     }
 
-    private func signIn(_ configDir: String, email: String = "sam@example.com") throws {
+    private func signIn(_ configDir: String, email: String = "sam@example.com", uuid: UUID = UUID()) throws {
         try write(
-            #"{"projects":{},"oauthAccount":{"accountUuid":"\#(UUID())","emailAddress":"\#(email)"}}"#,
+            #"{"projects":{},"oauthAccount":{"accountUuid":"\#(uuid)","emailAddress":"\#(email)"}}"#,
             to: "\(configDir)/.claude.json"
         )
     }
@@ -87,7 +87,7 @@ struct ClaudeCodeAccountsTests {
         #expect(after.last?.links == [link])
         let store = try ClaudeCodeCredentialStore(configDir: #require(after.last).configDir, links: [link])
         #expect(store.keychainServices.contains(
-            "Claude Code-credentials-\(ClaudeCodeAccounts.hashPrefix(link.standardizedFileURL.path))"
+            "Claude Code-credentials-\(AccountFolders.hashPrefix(link.standardizedFileURL.path))"
         ))
     }
 
@@ -112,10 +112,28 @@ struct ClaudeCodeAccountsTests {
         let accounts = ClaudeCodeAccounts.discover(home: home)
 
         #expect(accounts.map(\.label) == [nil, "swap", "work"])
-        #expect(accounts.map(\.ownsTranscripts) == [true, false, true])
+        #expect(accounts.map(\.transcriptDirectories.count) == [1, 0, 1])
         #expect(ClaudeCodeUsageProvider(account: accounts[1]).history == nil)
         #expect(ClaudeCodeUsageProvider(account: accounts[1]).secrets == nil)
         #expect(ClaudeCodeUsageProvider(account: accounts[2]).history != nil)
+    }
+
+    /// The same login in two folders is one set of limits, with the
+    /// transcripts of both.
+    @Test func twoFoldersOnOneAccountShowOnce() throws {
+        defer { try? FileManager.default.removeItem(at: home) }
+        let uuid = UUID()
+        try write(#"{"oauthAccount":{"accountUuid":"\#(uuid)","emailAddress":"sam@example.com"}}"#, to: ".claude.json")
+        _ = try folder(".claude/projects")
+        try signIn(".claude-again", uuid: uuid)
+        try signIn(".claude-work", email: "work@example.com")
+
+        let accounts = ClaudeCodeAccounts.discover(home: home)
+
+        #expect(accounts.map(\.label) == [nil, "work"])
+        #expect(accounts[0].transcriptDirectories.map { $0.deletingLastPathComponent().lastPathComponent }
+            == [".claude", ".claude-again"])
+        #expect(accounts.map(\.account.name) == ["sam", "work"])
     }
 
     @Test func eachAccountReadsItsOwnClaudeJSONUnlessALegacyOneWins() throws {
@@ -126,7 +144,7 @@ struct ClaudeCodeAccountsTests {
 
         #expect(defaultAccount.globalConfigURL == home.appending(path: ".claude.json"))
         #expect(work.globalConfigURL == home.appending(path: ".claude-work/.claude.json"))
-        #expect(work.signedInAccount()?.emailAddress == "work@example.com")
+        #expect(ClaudeCodeAccounts.oauthAccount(at: work.globalConfigURL)?.emailAddress == "work@example.com")
 
         // Claude Code ignores an empty `.config.json` and prefers a filled one.
         try write("", to: ".claude-work/.config.json")
@@ -134,7 +152,7 @@ struct ClaudeCodeAccountsTests {
         try write(#"{"oauthAccount":{"accountUuid":"old","emailAddress":"old@example.com"}}"#,
                   to: ".claude-work/.config.json")
         #expect(work.globalConfigURL.lastPathComponent == ".config.json")
-        #expect(work.signedInAccount()?.emailAddress == "old@example.com")
+        #expect(ClaudeCodeAccounts.oauthAccount(at: work.globalConfigURL)?.emailAddress == "old@example.com")
     }
 
     @Test func idsKeepTheDefaultAccountsSettingsAndHashTheRest() {
@@ -146,17 +164,17 @@ struct ClaudeCodeAccountsTests {
     }
 
     @Test func labelsComeFromTheFolderName() {
-        #expect(ClaudeCodeAccounts.label(forFolder: ".claude-work") == "work")
-        #expect(ClaudeCodeAccounts.label(forFolder: ".claude_personal") == "personal")
-        #expect(ClaudeCodeAccounts.label(forFolder: ".claude2") == "2")
-        #expect(ClaudeCodeAccounts.label(forFolder: "claude-team") == "team")
-        #expect(ClaudeCodeAccounts.label(forFolder: "client") == "client")
-        #expect(ClaudeCodeAccounts.label(forFolder: ".claude") == ".claude")
+        #expect(AccountFolders.label(forFolder: ".claude-work", dropping: "claude") == "work")
+        #expect(AccountFolders.label(forFolder: ".claude_personal", dropping: "claude") == "personal")
+        #expect(AccountFolders.label(forFolder: ".claude2", dropping: "claude") == "2")
+        #expect(AccountFolders.label(forFolder: "claude-team", dropping: "claude") == "team")
+        #expect(AccountFolders.label(forFolder: "client", dropping: "claude") == "client")
+        #expect(AccountFolders.label(forFolder: ".claude", dropping: "claude") == ".claude")
     }
 
     @Test func hashesTheComposedFormLikeClaudeCode() {
-        #expect(ClaudeCodeAccounts.hashPrefix("/tmp/claude-work") == "bfc1769a")
-        #expect(ClaudeCodeAccounts.hashPrefix("/tmp/cafe\u{301}") == ClaudeCodeAccounts.hashPrefix("/tmp/caf\u{e9}"))
+        #expect(AccountFolders.hashPrefix("/tmp/claude-work") == "bfc1769a")
+        #expect(AccountFolders.hashPrefix("/tmp/cafe\u{301}") == AccountFolders.hashPrefix("/tmp/caf\u{e9}"))
     }
 
     @Test func aSecondAccountSignsInAndShowsItsOwnFolder() {

@@ -190,6 +190,9 @@ struct UsageStoreTests {
     private struct StubProvider: UsageProvider {
         let id: String
         let isInstalled: Bool
+        /// Accounts of one CLI share a kind; by default each stub is its own.
+        var accountOf: String?
+        var kind: String { accountOf ?? id }
         var name: String { id }
         var logoAssetName: String { "ClaudeLogo" }
         var authOptions: [AuthOption] { [] }
@@ -213,7 +216,7 @@ struct UsageStoreTests {
         let store = UsageStore(providers: ids.map { StubProvider(id: $0, isInstalled: true) }, defaults: defaults)
 
         #expect(ids.map(store.isEnabled) == [true, true, true, false])
-        #expect(!store.canEnableMore)
+        #expect(!store.canEnable("test-d"))
     }
 
     @Test func storedChoicesWinOverInstalledDefaults() {
@@ -232,7 +235,7 @@ struct UsageStoreTests {
         )
 
         #expect(ids.map(store.isEnabled) == [false, true, false, false])
-        #expect(store.canEnableMore)
+        #expect(store.canEnable("test-a"))
     }
 
     @Test func enablingPastTheCapIsIgnored() {
@@ -259,33 +262,50 @@ struct UsageStoreTests {
         }
     }
 
-    @Test func aProviderFoundLaterJoinsItsKindAndOnlyTakesAFreeSlot() {
+    /// Slots count kinds, so another account of a kind that is on joins it
+    /// even with every slot taken.
+    @Test func anAccountFoundLaterJoinsItsKindWithoutASlot() {
         let store = UsageStore(
-            providers: [StubProvider(id: "test-a", isInstalled: true), OtherProvider(id: "other")],
+            providers: [StubProvider(id: "test-a", isInstalled: true, accountOf: "stub")]
+                + ["x", "y"].map { OtherProvider(id: $0) },
             defaults: defaults
         )
         #expect(store.adopt([
-            StubProvider(id: "test-a", isInstalled: true),
-            StubProvider(id: "test-b", isInstalled: true),
+            StubProvider(id: "test-a", isInstalled: true, accountOf: "stub"),
+            StubProvider(id: "test-b", isInstalled: true, accountOf: "stub"),
         ]))
-        #expect(store.entries.map(\.id) == ["test-a", "test-b", "other"])
-        #expect(store.isEnabled("test-b"))
+        #expect(store.entries.map(\.id) == ["test-a", "test-b", "x", "y"])
+        #expect(["test-a", "test-b", "x", "y"].allSatisfy(store.isEnabled))
+        #expect(store.enabledKinds == ["stub", "x", "y"])
 
-        // On by an earlier choice, but the slots are full.
-        defaults.set(true, forKey: UsageStore.enabledDefaultsKey("test-c"))
-        store.adopt([StubProvider(id: "test-c", isInstalled: true)])
-        #expect(store.entries.map(\.id) == ["test-a", "test-b", "test-c", "other"])
-        #expect(!store.isEnabled("test-c"))
-        #expect(["test-a", "test-b", "other"].allSatisfy(store.isEnabled))
+        // On by an earlier choice, but a new kind finds the slots full.
+        defaults.set(true, forKey: UsageStore.enabledDefaultsKey("z"))
+        store.adopt([OtherProvider(id: "z")])
+        #expect(!store.isEnabled("z"))
 
-        #expect(!store.adopt([StubProvider(id: "test-c", isInstalled: true)]))
+        #expect(!store.adopt([StubProvider(id: "test-b", isInstalled: true, accountOf: "stub")]))
+    }
+
+    @Test func turningAKindOffFreesItsSlotForAnother() {
+        let store = UsageStore(
+            providers: ["a", "b"].map { StubProvider(id: $0, isInstalled: true, accountOf: "stub") }
+                + ["x", "y", "z"].map { OtherProvider(id: $0) },
+            defaults: defaults
+        )
+        #expect(!store.isEnabled("z"))
+
+        store.setEnabled("a", false)
+        #expect(!store.canEnable("z"))
+        store.setEnabled("b", false)
+        store.setEnabled("z", true)
+        #expect(store.enabledKinds == ["x", "y", "z"])
     }
 
     @Test func rediscoveryUpdatesAnAccountWhoseSetupChanged() {
         let dir = URL(filePath: "/tmp/notchlet-shared")
         let owner = ClaudeCodeAccount(configDir: dir, label: "shared")
         var follower = owner
-        follower.ownsTranscripts = false
+        follower.transcriptDirectories = []
         var linked = follower
         linked.links = [URL(filePath: "/tmp/notchlet-link")]
         let store = UsageStore(providers: [ClaudeCodeUsageProvider(account: owner)], defaults: defaults)
@@ -298,29 +318,16 @@ struct UsageStoreTests {
         #expect(store.entries[0].provider.setup == AnyHashable(linked))
     }
 
-    @Test func anAccountFoundAtLaunchNeverTakesASlotFromAnInstalledProvider() {
-        let store = UsageStore(
-            providers: [StubProvider(id: "test-a", isInstalled: true)]
-                + ["x", "y"].map { OtherProvider(id: $0) },
-            defaults: defaults
-        )
-        store.adopt([StubProvider(id: "test-b", isInstalled: true)])
-
-        #expect(store.entries.map(\.id) == ["test-a", "test-b", "x", "y"])
-        #expect(["test-a", "x", "y"].allSatisfy(store.isEnabled))
-        #expect(!store.isEnabled("test-b"))
-    }
-
     @Test func aFetchInFlightLandsOnItsOwnProviderAfterAnInsert() async {
         let gate = Gate()
         let store = UsageStore(
-            providers: [StubProvider(id: "test-a", isInstalled: false), SlowProvider(gate: gate)],
+            providers: [StubProvider(id: "test-a", isInstalled: false, accountOf: "stub"), SlowProvider(gate: gate)],
             defaults: defaults
         )
         store.refreshShownNow()
         await gate.waitUntilStarted()
 
-        store.adopt([StubProvider(id: "test-b", isInstalled: false)])
+        store.adopt([StubProvider(id: "test-b", isInstalled: false, accountOf: "stub")])
         await gate.finish()
         while !store.fetchingIDs.isEmpty {
             try? await Task.sleep(for: .milliseconds(10))

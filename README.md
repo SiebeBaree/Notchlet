@@ -36,7 +36,7 @@ macOS 14 or newer. A Mac without a notch gets a virtual one at the top of the sc
 <img src="docs/agents.png" alt="Claude Code, Codex, Cursor and OpenCode" width="560">
 </div>
 
-Notchlet reads the limits from the same endpoints the CLIs read them from, with the login the CLI already has on your Mac. Fetching a limit never spends any of it. Up to three providers show at once; installed ones are on by default.
+Notchlet reads the limits from the same endpoints the CLIs read them from, with the login the CLI already has on your Mac. Fetching a limit never spends any of it. Up to three providers show at once, each with all of its accounts. Installed ones are on by default.
 
 | Provider | Signs in with | Limits |
 | --- | --- | --- |
@@ -48,7 +48,7 @@ Notchlet reads the limits from the same endpoints the CLIs read them from, with 
 
 Pick the login per provider in its settings page. Anything you paste goes into Notchlet's own keychain item.
 
-Several Claude accounts show side by side. Claude Code runs a second account from its own config folder (`CLAUDE_CONFIG_DIR=~/.claude-work claude`), and Notchlet finds any signed-in folder in `~/.claude*` or `~/.config/claude*` and names it after the folder: "Claude work". Each account gets its own gauges, history, notifications and secret scan, and takes one of the three slots.
+Several Claude and Codex accounts show side by side under their provider. Each CLI runs a second account from its own folder (`CLAUDE_CONFIG_DIR=~/.claude-work claude`, `CODEX_HOME=~/.codex-work codex`), and Notchlet finds every signed-in folder in `~/.claude*`, `~/.codex*`, their `~/.config` twins and the ones ccs creates. An account is named after its folder ("work") or the email it signed in with, and gets its own gauges, history, notifications and secret scan. The same login in two folders shows once. A Codex login kept in the keychain is listed but never read, since reading it would prompt for your password.
 
 Adding a provider is one file. See [CONTRIBUTING.md](CONTRIBUTING.md).
 
@@ -58,7 +58,7 @@ Adding a provider is one file. See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 <img src="docs/usage.png" alt="Claude usage per limit" width="442">
 
-One gauge per limit, showing what is left. The tick on the track is where you would be at an even burn. The verdict under it says whether you run out before the reset, and by how much. With two or three providers active each gets one gauge, hover one to unfold its limits.
+One gauge per limit, showing what is left. The tick on the track is where you would be at an even burn. The verdict under it says whether you run out before the reset, and by how much. With two or three providers active each gets one gauge per account. Hover one to unfold its limits, a row per account.
 
 ### Historic view
 
@@ -104,7 +104,7 @@ It goes away when you hover the notch, when you switch back to the terminal or e
 
 **Limits.** Every provider is one file that names its endpoint, its login options and how to map the response into limits. Claude Code's limits come from the endpoint behind `/usage`, Codex's from the one behind `/status`, Cursor's from the endpoint its dashboard uses, OpenCode's from the OpenCode Go usage endpoint. Antigravity's come from `agy usage --json`, because Google's terms forbid other apps from using Antigravity's login. agy is a 300 MB binary, so Notchlet runs it at most every 10 minutes and passes `--log-file /dev/null`, since agy otherwise writes a log per run and never deletes it. The store polls every 10 minutes while the notch is closed (3 to 30 in settings) and every 60 seconds while it is open, with 30 seconds between attempts and exponential backoff on a 429.
 
-**Logins.** Keychain items are read by spawning `/usr/bin/security`, the same tool the CLIs wrote them with, so macOS never asks for your keychain password. Cursor's token is read from its `state.vscdb` with `sqlite3` in read-only mode. The one token Notchlet ever refreshes is Claude Code's, and only after it expired: it takes Claude Code's own lock files, re-reads, refreshes and writes back exactly as Claude Code does, so a running Claude Code is never signed out. A second Claude account's keychain item is named after a hash of its config folder, as Claude Code names it, and its token is refreshed under that folder's locks.
+**Logins.** Keychain items are read by spawning `/usr/bin/security`, the same tool the CLIs wrote them with, so macOS never asks for your keychain password. Cursor's token is read from its `state.vscdb` with `sqlite3` in read-only mode. The one token Notchlet ever refreshes is Claude Code's, and only after it expired: it takes Claude Code's own lock files, re-reads, refreshes and writes back exactly as Claude Code does, so a running Claude Code is never signed out. A second Claude account's keychain item is named after a hash of its config folder, as Claude Code names it, and its token is refreshed under that folder's locks. Notchlet never refreshes a Codex token, because OpenAI rejects a refresh token used twice. Once one expired, Notchlet asks `codex app-server` for the limits the way the Codex app does, and Codex renews its own login under its own lock.
 
 **Pace.** The verdict is the average burn since the limit's window started, the same model CodexBar uses. No verdict is given until 8% of the window has passed, so a burst right after a reset does not read as "empty in minutes". Nothing is stored between refreshes.
 
@@ -116,7 +116,7 @@ It goes away when you hover the notch, when you switch back to the terminal or e
 
 **Notifications.** A rule is a provider, a limit and a percentage. Rules are checked on every successful refresh the store already does, and each fires once per cycle, keyed by the limit's reset time. Rules and unacknowledged notifications persist, so a relaunch neither loses nor repeats one. The notch opens for twelve seconds, deferred until your next mouse move if you were away.
 
-**The line.** Notchlet writes a two-line shell script to `~/.notchlet/hook` and registers it in each CLI's own hook config: `~/.claude/settings.json` (and every other Claude account's), `~/.codex/hooks.json`, `~/.cursor/hooks.json` and an OpenCode plugin file. The script pipes the hook payload into a Unix socket with `nc`. Notchlet works out which terminal or editor launched the agent from the bundle id macOS puts in every GUI-launched process's environment, and clears the line when that app comes to the front. Turning the setting off removes exactly those hook entries. The line is a stroked `CAShapeLayer` with a Core Animation fade, so the collapsed notch keeps its zero CPU.
+**The line.** Notchlet writes a two-line shell script to `~/.notchlet/hook` and registers it in each CLI's own hook config: `~/.claude/settings.json` (and every other Claude account's), `~/.codex/hooks.json` (and every other Codex account's), `~/.cursor/hooks.json` and an OpenCode plugin file. The script pipes the hook payload into a Unix socket with `nc`. Notchlet works out which terminal or editor launched the agent from the bundle id macOS puts in every GUI-launched process's environment, and clears the line when that app comes to the front. Turning the setting off removes exactly those hook entries. The line is a stroked `CAShapeLayer` with a Core Animation fade, so the collapsed notch keeps its zero CPU.
 
 **Analytics and updates.** Anonymous PostHog events, a random id and things like "the notch was opened". The complete list of what leaves the machine is one file, [`AnalyticsEvent.swift`](Notchlet/Analytics/AnalyticsEvent.swift). Usage numbers, credentials and findings are never in it. One toggle turns it off, and builds from source send nothing. Updates come from Sparkle over a signed appcast on GitHub Pages.
 

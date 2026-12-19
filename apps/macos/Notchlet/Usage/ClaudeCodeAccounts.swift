@@ -1,4 +1,3 @@
-import CryptoKit
 import Foundation
 
 /// One Claude Code login. Claude Code has no account switcher: a second
@@ -11,13 +10,25 @@ nonisolated struct ClaudeCodeAccount: Hashable, Sendable {
     /// the plain name and id so everything saved before multiple accounts
     /// stays with it.
     let label: String?
-    /// False when `projects` links to transcripts another account already
-    /// reads, as `cswap run` sets up, so no day is counted twice.
-    var ownsTranscripts = true
+    /// Who signed in there, as Claude Code saved it.
+    var email: String?
+    /// The `projects` folders this account reads: its own, unless another
+    /// account already reads it through a link (`cswap run` sets that up),
+    /// plus those of folders signed in to the same account. No day is
+    /// counted twice.
+    var transcriptDirectories: [URL] = []
     /// Other paths that lead to this folder. Claude Code names the keychain
     /// item after `CLAUDE_CONFIG_DIR` as typed, so a login made through a
     /// link is stored under the link's name.
     var links: [URL] = []
+
+    init(configDir: URL, label: String?, email: String? = nil, links: [URL] = []) {
+        self.configDir = configDir
+        self.label = label
+        self.email = email
+        self.links = links
+        transcriptDirectories = [configDir.appending(path: "projects")]
+    }
 
     static let `default` = ClaudeCodeAccount(
         configDir: FileManager.default.homeDirectoryForCurrentUser.appending(path: ".claude"),
@@ -30,35 +41,22 @@ nonisolated struct ClaudeCodeAccount: Hashable, Sendable {
     /// keeps its settings, history and notifications.
     var providerID: String {
         guard !isDefault else { return "claude-code" }
-        return "claude-code-\(ClaudeCodeAccounts.hashPrefix(ClaudeCodeAccounts.resolvedPath(configDir)))"
+        return "claude-code-\(AccountFolders.hashPrefix(AccountFolders.resolvedPath(configDir)))"
     }
 
     var name: String { label.map { "Claude \($0)" } ?? "Claude" }
 
     var projectsDirectory: URL { configDir.appending(path: "projects") }
 
-    /// "~/.claude-work", for the settings page and the sign-in hint.
-    var displayPath: String { (configDir.path as NSString).abbreviatingWithTildeInPath }
+    var account: ProviderAccount { ProviderAccount(label: label, email: email, folder: configDir) }
 
-    /// `displayPath` where a shell takes it as one word, else the full path
-    /// in single quotes, inside which `~` would not expand.
-    var shellPath: String {
-        guard displayPath.contains(where: { !($0.isLetter || $0.isNumber || "/._-~+@".contains($0)) }) else {
-            return displayPath
-        }
-        return "'" + configDir.path.replacingOccurrences(of: "'", with: #"'\''"#) + "'"
-    }
+    var shellPath: String { AccountFolders.shellPath(configDir) }
 
     /// Where Claude Code keeps the signed-in account and its last usage
     /// answer: beside the default folder, inside any other. A non-empty
     /// `.config.json` from older versions wins, as it does in Claude Code.
     var globalConfigURL: URL {
         ClaudeCodeAccounts.globalConfigURL(in: configDir, isDefault: isDefault)
-    }
-
-    /// The `oauthAccount` Claude Code saved at sign-in; nil when signed out.
-    func signedInAccount() -> ClaudeCodeAccounts.OAuthAccount? {
-        ClaudeCodeAccounts.oauthAccount(at: globalConfigURL)
     }
 }
 
@@ -69,36 +67,63 @@ enum ClaudeCodeAccounts {
     }
 
     /// The default account first, then every other signed-in config folder
-    /// by name. Only folder listings and small JSON reads: the keychain is
-    /// never touched here.
+    /// by name. A folder signed in to an account found earlier adds its
+    /// transcripts there instead of showing the same limits twice. Only
+    /// folder listings and small JSON reads: the keychain is never touched
+    /// here.
     nonisolated static func discover(
         home: URL = FileManager.default.homeDirectoryForCurrentUser
     ) -> [ClaudeCodeAccount] {
         let defaultDir = home.appending(path: ".claude")
-        let others = configFolderGroups(home: home)
-            .filter { oauthAccount(at: globalConfigURL(in: $0.folder, isDefault: false)) != nil }
-            .map { group in
-                ClaudeCodeAccount(
-                    configDir: group.folder, label: label(forFolder: group.folder.lastPathComponent), links: group.links
-                )
-            }
-            .sorted { ($0.label ?? "", $0.configDir.path) < ($1.label ?? "", $1.configDir.path) }
-
-        var readTranscripts: Set<String> = []
-        return ([ClaudeCodeAccount(configDir: defaultDir, label: nil)] + others).map { account in
-            var account = account
-            account.ownsTranscripts = readTranscripts.insert(resolvedPath(account.projectsDirectory)).inserted
-            return account
+        let signedIn = configFolderGroups(home: home).compactMap { group in
+            oauthAccount(at: globalConfigURL(in: group.folder, isDefault: false)).map { (group, $0) }
         }
+        .map { group, signedIn in
+            let account = ClaudeCodeAccount(
+                configDir: group.folder,
+                label: AccountFolders.label(forFolder: group.folder.lastPathComponent, dropping: "claude"),
+                email: signedIn.emailAddress,
+                links: group.links
+            )
+            return (account: account, uuid: signedIn.accountUuid)
+        }
+        .sorted { ($0.account.label ?? "", $0.account.configDir.path) < (
+            $1.account.label ?? "",
+            $1.account.configDir.path
+        ) }
+        // Only worth reading beside another account, where it names the
+        // default one.
+        let defaultLogin = signedIn.isEmpty ? nil : oauthAccount(at: globalConfigURL(in: defaultDir, isDefault: true))
+        let found = [(ClaudeCodeAccount(configDir: defaultDir, label: nil, email: defaultLogin?.emailAddress),
+                      defaultLogin?.accountUuid)] + signedIn
+
+        var accounts: [ClaudeCodeAccount] = []
+        var indexByUuid: [String: Int] = [:]
+        var readTranscripts: Set<String> = []
+        for (account, uuid) in found {
+            let projects = readTranscripts.insert(AccountFolders.resolvedPath(account.projectsDirectory)).inserted
+                ? [account.projectsDirectory] : []
+            if let uuid, let index = indexByUuid[uuid] {
+                accounts[index].transcriptDirectories += projects
+                continue
+            }
+            var account = account
+            account.transcriptDirectories = projects
+            if let uuid {
+                indexByUuid[uuid] = accounts.count
+            }
+            accounts.append(account)
+        }
+        return accounts
     }
 
     /// Every config folder beside the default one, signed in or not, so the
     /// hooks also come out of a folder that signed out since. Looks at
-    /// `~/.claude*` and `~/.config/claude*` and up to two folders below
-    /// each, which covers aliases (`~/.claude-work`) and profile managers
-    /// (`~/.claude-profiles/work`). One folder reached through two links
-    /// counts once, under its own path when that was found too, so a new
-    /// link does not rename it.
+    /// `~/.claude*`, `~/.config/claude*` and ccs's `~/.ccs/instances` and up
+    /// to two folders below each, which covers aliases (`~/.claude-work`)
+    /// and profile managers (`~/.claude-profiles/work`). One folder reached
+    /// through two links counts once, under its own path when that was
+    /// found too, so a new link does not rename it.
     nonisolated static func configFolders(
         home: URL = FileManager.default.homeDirectoryForCurrentUser
     ) -> [URL] {
@@ -107,18 +132,19 @@ enum ClaudeCodeAccounts {
 
     /// Each folder with the other paths found for it.
     private nonisolated static func configFolderGroups(home: URL) -> [(folder: URL, links: [URL])] {
-        let defaultPath = resolvedPath(home.appending(path: ".claude"))
-        let roots = folders(in: home) { $0.hasPrefix(".claude") }
-            + folders(in: home.appending(path: ".config")) { $0.hasPrefix("claude") }
+        let defaultPath = AccountFolders.resolvedPath(home.appending(path: ".claude"))
+        let roots = AccountFolders.folders(in: home) { $0.hasPrefix(".claude") }
+            + AccountFolders.folders(in: home.appending(path: ".config")) { $0.hasPrefix("claude") }
+            + AccountFolders.folders(in: home.appending(path: ".ccs/instances")) { _ in true }
         var found: [URL] = []
-        for root in roots where resolvedPath(root) != defaultPath {
+        for root in roots where AccountFolders.resolvedPath(root) != defaultPath {
             collect(root, depth: 2, into: &found)
         }
-        let direct = found.filter { resolvedPath($0) == $0.standardizedFileURL.path }
+        let direct = found.filter { AccountFolders.resolvedPath($0) == $0.standardizedFileURL.path }
         var groups: [(folder: URL, links: [URL])] = []
         var groupIndex: [String: Int] = [:]
         for url in direct + found.filter({ !direct.contains($0) }) {
-            let path = resolvedPath(url)
+            let path = AccountFolders.resolvedPath(url)
             guard path != defaultPath else { continue }
             if let index = groupIndex[path] {
                 groups[index].links.append(url)
@@ -151,39 +177,9 @@ enum ClaudeCodeAccounts {
             return
         }
         guard depth > 0 else { return }
-        for child in folders(in: folder, where: { _ in true }) {
+        for child in AccountFolders.folders(in: folder, where: { _ in true }) {
             collect(child, depth: depth - 1, into: &found)
         }
-    }
-
-    /// Links to folders count as folders: `~/.claude-work` may live in a
-    /// synced folder.
-    private nonisolated static func folders(in parent: URL, where include: (String) -> Bool) -> [URL] {
-        let names = (try? FileManager.default.contentsOfDirectory(atPath: parent.path)) ?? []
-        return names.sorted().filter(include).compactMap { name in
-            let url = parent.appending(path: name)
-            var isDirectory: ObjCBool = false
-            let exists = FileManager.default.fileExists(
-                atPath: url.resolvingSymlinksInPath().path,
-                isDirectory: &isDirectory
-            )
-            return exists && isDirectory.boolValue ? url : nil
-        }
-    }
-
-    nonisolated static func resolvedPath(_ url: URL) -> String {
-        url.resolvingSymlinksInPath().standardizedFileURL.path
-    }
-
-    /// ".claude-work" is "work", ".claude2" is "2", "work" stays "work".
-    nonisolated static func label(forFolder name: String) -> String {
-        var label = Substring(name)
-        for prefix in [".claude", "claude"] where label.lowercased().hasPrefix(prefix) {
-            label = label.dropFirst(prefix.count)
-            break
-        }
-        label = label.drop { "-_. ".contains($0) }
-        return label.isEmpty ? name : String(label)
     }
 
     nonisolated static func oauthAccount(at url: URL) -> OAuthAccount? {
@@ -193,13 +189,5 @@ enum ClaudeCodeAccounts {
               account.accountUuid?.isEmpty == false
         else { return nil }
         return account
-    }
-
-    /// The first eight hex digits of SHA-256, which is how Claude Code
-    /// names the keychain item of a `CLAUDE_CONFIG_DIR`: over the value
-    /// exactly as set, in NFC.
-    nonisolated static func hashPrefix(_ path: String) -> String {
-        let digest = SHA256.hash(data: Data(path.precomposedStringWithCanonicalMapping.utf8))
-        return String(digest.map { String(format: "%02x", $0) }.joined().prefix(8))
     }
 }

@@ -61,27 +61,31 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private static func makeServices() -> Services {
         // Settings order, and the order installed CLIs claim the active slots.
-        // Other Claude accounts sit beside the default one but only take a
-        // slot left over.
+        // Other Claude and Codex accounts join their default one's column.
         let claude = ClaudeCodeAccounts.discover().map { ClaudeCodeUsageProvider(account: $0) }
+        let codex = CodexAccounts.discover().map { CodexUsageProvider(account: $0) }
         let store = UsageStore(providers: [
             claude[0],
-            CodexUsageProvider(),
+            codex[0],
             CursorUsageProvider(),
             OpenCodeUsageProvider(),
             AntigravityUsageProvider(),
         ])
-        store.adopt(Array(claude.dropFirst()))
+        store.adopt(Array(claude.dropFirst()) + Array(codex.dropFirst()))
         store.discoverProviders = {
-            await Task.detached(priority: .utility) { ClaudeCodeAccounts.discover() }.value
-                .map { ClaudeCodeUsageProvider(account: $0) }
+            let (claude, codex) = await Task.detached(priority: .utility) {
+                (ClaudeCodeAccounts.discover(), CodexAccounts.discover())
+            }.value
+            return claude.map { ClaudeCodeUsageProvider(account: $0) as any UsageProvider }
+                + codex.map { CodexUsageProvider(account: $0) }
         }
         let history = UsageHistory(store: store)
         let scanner = SecretScanner(store: store)
         let updater = UpdateController()
         let waits = AgentWaits(
             installedProviderIDs: { store.entries.filter(\.provider.isInstalled).map(\.id) },
-            claudeConfigDirs: { ClaudeCodeAccounts.configFolders() }
+            claudeConfigDirs: { ClaudeCodeAccounts.configFolders() },
+            codexHomes: { CodexAccounts.homes() }
         )
         store.providersDidChange = { [weak waits] in waits?.installHooks() }
         updater.installBecameReady = { [weak store] in store?.reschedule() }

@@ -1,9 +1,23 @@
 import SwiftUI
 
-/// One provider's full breakdown, or a summary gauge per provider with the
-/// hovered one unfolded below. A provider that is on but has no window to
-/// draw keeps its place and says why: still fetching, signed out, rate
-/// limited, a plan without limits.
+/// One column of the notch: a provider and every account of it that is
+/// on. Accounts of one CLI sit next to each other in the store, in
+/// settings order.
+struct ProviderGroup: Identifiable {
+    let kind: String
+    /// The kind's own name ("Claude"), not an account's.
+    let name: String
+    let logoAssetName: String
+    let entries: [UsageStore.Entry]
+
+    var id: String { kind }
+}
+
+/// One provider's full breakdown, or a summary column per provider with
+/// the hovered one unfolded below. A provider with several accounts shows a
+/// small gauge per account in its column and a row per account unfolded. A
+/// provider that is on but has no window to draw keeps its place and says
+/// why: still fetching, signed out, rate limited, a plan without limits.
 struct UsagePane: View {
     let store: UsageStore
     @Binding var focusedProviderID: String?
@@ -11,20 +25,33 @@ struct UsagePane: View {
 
     /// The provider shown when exactly one is on. `NotchView` puts its name
     /// beside the notch cutout, so the pane itself leaves the name out.
-    static func soloEntry(in store: UsageStore) -> UsageStore.Entry? {
-        let shown = shownEntries(in: store)
-        return shown.count == 1 ? shown.first : nil
+    static func soloGroup(in store: UsageStore) -> ProviderGroup? {
+        let groups = shownGroups(in: store)
+        return groups.count == 1 ? groups.first : nil
     }
 
     static func shownEntries(in store: UsageStore) -> [UsageStore.Entry] {
         store.entries.filter { store.isEnabled($0.id) }
     }
 
-    /// One name per provider type: a second Claude account is not something
-    /// to install.
+    static func shownGroups(in store: UsageStore) -> [ProviderGroup] {
+        let shown = shownEntries(in: store)
+        return store.enabledKinds.compactMap { kind in
+            guard let first = store.entries.first(where: { $0.provider.kind == kind }) else { return nil }
+            return ProviderGroup(
+                kind: kind,
+                name: first.provider.name,
+                logoAssetName: first.provider.logoAssetName,
+                entries: shown.filter { $0.provider.kind == kind }
+            )
+        }
+    }
+
+    /// One name per kind: a second Claude account is not something to
+    /// install.
     private static func installableNames(in store: UsageStore) -> [String] {
-        var kinds: Set<ObjectIdentifier> = []
-        return store.entries.filter { kinds.insert(ObjectIdentifier(type(of: $0.provider))).inserted }
+        var kinds: Set<String> = []
+        return store.entries.filter { kinds.insert($0.provider.kind).inserted }
             .map(\.provider.name)
     }
 
@@ -35,54 +62,60 @@ struct UsagePane: View {
 
     @ViewBuilder
     private var content: some View {
-        let shown = Self.shownEntries(in: store)
-        if shown.isEmpty {
+        let groups = Self.shownGroups(in: store)
+        if groups.isEmpty {
             Text(UsageCopy.noProviderText(names: Self.installableNames(in: store)))
                 .font(.system(size: 11))
                 .foregroundStyle(.white.opacity(0.5))
-        } else if shown.count == 1, let entry = shown.first {
-            detail(for: entry, ringDiameter: 62)
-                .contentShape(.rect)
-                .onTapGesture { showHistory(entry.id) }
+        } else if groups.count == 1, let group = groups.first {
+            detail(for: group, ringDiameter: 62)
         } else {
             HStack(alignment: .top, spacing: 0) {
-                ForEach(shown) { entry in
-                    ProviderSummary(
-                        entry: entry,
-                        isFocused: focusedProviderID == entry.id,
-                        isDimmed: focusedProviderID != nil && focusedProviderID != entry.id
+                ForEach(groups) { group in
+                    GroupSummary(
+                        group: group,
+                        isFocused: focusedProviderID == group.id,
+                        isDimmed: focusedProviderID != nil && focusedProviderID != group.id,
+                        showHistory: showHistory
                     )
                     .frame(maxWidth: .infinity)
-                    .contentShape(.rect)
-                    .onTapGesture { showHistory(entry.id) }
                     .onHover { hovering in
                         guard hovering else { return }
                         withAnimation(.spring(duration: 0.3, bounce: 0.1)) {
-                            focusedProviderID = entry.id
+                            focusedProviderID = group.id
                         }
                     }
                 }
             }
-            if let focused = shown.first(where: { $0.id == focusedProviderID }) {
+            if let focused = groups.first(where: { $0.id == focusedProviderID }) {
                 NotchRule()
                 detail(for: focused, ringDiameter: 48)
             }
         }
     }
 
-    /// The windows, or the full reason there are none.
+    /// A lone account's windows, or the full reason there are none; several
+    /// accounts get a row each.
     @ViewBuilder
-    private func detail(for entry: UsageStore.Entry, ringDiameter: CGFloat) -> some View {
-        if let windows = entry.snapshot?.windows, !windows.isEmpty {
-            WindowRow(windows: windows, ringDiameter: ringDiameter)
-        } else {
-            HStack(spacing: 14) {
-                PendingRing(state: entry.state, diameter: ringDiameter)
-                Text(entry.pendingStatus.detail)
-                    .font(.system(size: 11.5))
-                    .foregroundStyle(entry.hasProblem ? NotchPalette.amber : .white.opacity(0.85))
-                Spacer(minLength: 0)
+    private func detail(for group: ProviderGroup, ringDiameter: CGFloat) -> some View {
+        if group.entries.count > 1 {
+            AccountGrid(entries: group.entries, showHistory: showHistory)
+        } else if let entry = group.entries.first {
+            Group {
+                if let windows = entry.snapshot?.windows, !windows.isEmpty {
+                    WindowRow(windows: windows, ringDiameter: ringDiameter)
+                } else {
+                    HStack(spacing: 14) {
+                        PendingRing(state: entry.state, diameter: ringDiameter)
+                        Text(entry.pendingStatus.detail)
+                            .font(.system(size: 11.5))
+                            .foregroundStyle(entry.hasProblem ? NotchPalette.amber : .white.opacity(0.85))
+                        Spacer(minLength: 0)
+                    }
+                }
             }
+            .contentShape(.rect)
+            .onTapGesture { showHistory(entry.id) }
         }
     }
 
@@ -199,18 +232,45 @@ private extension UsageStore.Entry {
     var hasProblem: Bool {
         state != nil && state != .ok
     }
+
+    /// "work" under its gauge; a provider that is not an account keeps its
+    /// own name.
+    var accountName: String {
+        provider.account?.name ?? provider.name
+    }
 }
 
 /// The primary window's gauge, label and pace, or the pending ring with
-/// the short reason.
-private struct ProviderSummary: View {
-    let entry: UsageStore.Entry
+/// the short reason. Several accounts share the column as smaller gauges,
+/// each named underneath.
+private struct GroupSummary: View {
+    let group: ProviderGroup
     let isFocused: Bool
     let isDimmed: Bool
+    let showHistory: (String) -> Void
 
     var body: some View {
         VStack(spacing: 6) {
-            BrandRow(provider: entry.provider)
+            BrandRow(name: group.name, logoAssetName: group.logoAssetName)
+            if group.entries.count > 1 {
+                accounts
+            } else if let entry = group.entries.first {
+                single(entry)
+                    .contentShape(.rect)
+                    .onTapGesture { showHistory(entry.id) }
+            }
+        }
+        .padding(.vertical, 8)
+        .padding(.horizontal, 12)
+        .background(
+            isFocused ? .white.opacity(0.08) : .clear,
+            in: .rect(cornerRadius: 12)
+        )
+        .opacity(isDimmed ? 0.55 : 1)
+    }
+
+    private func single(_ entry: UsageStore.Entry) -> some View {
+        VStack(spacing: 6) {
             if let window = entry.snapshot?.primaryWindow {
                 let projection = BurnProjection.project(window)
                 UsageRing(
@@ -235,13 +295,137 @@ private struct ProviderSummary: View {
                     .foregroundStyle(entry.hasProblem ? NotchPalette.amber : .white.opacity(0.55))
             }
         }
-        .padding(.vertical, 8)
-        .padding(.horizontal, 12)
-        .background(
-            isFocused ? .white.opacity(0.08) : .clear,
-            in: .rect(cornerRadius: 12)
-        )
-        .opacity(isDimmed ? 0.55 : 1)
+    }
+
+    /// Smaller as accounts are added, so the column never outgrows its
+    /// third of the notch. The window's name shows once when every account
+    /// leads with the same one.
+    private var accounts: some View {
+        let diameter: CGFloat = switch group.entries.count {
+        case 2: 46
+        case 3: 40
+        default: 34
+        }
+        let labels = Set(group.entries.compactMap { $0.snapshot?.primaryWindow?.label })
+        return VStack(spacing: 5) {
+            HStack(alignment: .top, spacing: 10) {
+                ForEach(group.entries) { entry in
+                    VStack(spacing: 4) {
+                        if let window = entry.snapshot?.primaryWindow {
+                            UsageRing(
+                                remainingFraction: window.remainingFraction,
+                                expectedRemainingFraction: window.expectedRemainingFraction(),
+                                color: NotchPalette.pace(BurnProjection.project(window)?.verdict),
+                                diameter: diameter
+                            )
+                        } else {
+                            PendingRing(state: entry.state, diameter: diameter)
+                        }
+                        Text(entry.accountName)
+                            .font(.system(size: 10.5))
+                            .foregroundStyle(entry.hasProblem ? NotchPalette.amber : .white.opacity(0.55))
+                            .lineLimit(1)
+                            .frame(maxWidth: diameter + 10)
+                    }
+                    .contentShape(.rect)
+                    .onTapGesture { showHistory(entry.id) }
+                }
+            }
+            if labels.count == 1, let label = labels.first {
+                Text(label)
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(.white.opacity(0.4))
+            }
+        }
+    }
+}
+
+/// A row per account and a column per limit, for a provider with several
+/// accounts. A limit one account's plan lacks stays empty in its row.
+private struct AccountGrid: View {
+    let entries: [UsageStore.Entry]
+    let showHistory: (String) -> Void
+
+    var body: some View {
+        let labels = entries.flatMap { $0.snapshot?.windows.map(\.label) ?? [] }
+            .reduce(into: [String]()) { labels, label in
+                if !labels.contains(label) {
+                    labels.append(label)
+                }
+            }
+        Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 10) {
+            GridRow {
+                Color.clear.gridCellUnsizedAxes([.horizontal, .vertical])
+                ForEach(labels, id: \.self) { label in
+                    Text(label)
+                        .font(.system(size: 12, weight: .bold))
+                        .foregroundStyle(.white)
+                }
+            }
+            ForEach(entries) { entry in
+                GridRow {
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(entry.accountName)
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(.white)
+                        if let plan = entry.snapshot?.plan?.shortName {
+                            Text(plan)
+                                .font(.system(size: 10.5))
+                                .foregroundStyle(.white.opacity(0.55))
+                        }
+                    }
+                    .lineLimit(1)
+                    if let windows = entry.snapshot?.windows, !windows.isEmpty {
+                        ForEach(labels, id: \.self) { label in
+                            if let window = windows.first(where: { $0.label == label }) {
+                                AccountCell(window: window)
+                            } else {
+                                Color.clear.gridCellUnsizedAxes([.horizontal, .vertical])
+                            }
+                        }
+                    } else {
+                        Text(entry.pendingStatus.detail)
+                            .font(.system(size: 11))
+                            .foregroundStyle(entry.hasProblem ? NotchPalette.amber : .white.opacity(0.85))
+                            .fixedSize(horizontal: false, vertical: true)
+                            .gridCellColumns(max(labels.count, 1))
+                    }
+                }
+                .contentShape(.rect)
+                .onTapGesture { showHistory(entry.id) }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// A small gauge with what is left and the pace beside it, too small for
+/// the number inside.
+private struct AccountCell: View {
+    let window: UsageWindow
+
+    var body: some View {
+        let projection = BurnProjection.project(window)
+        HStack(spacing: 8) {
+            UsageRing(
+                remainingFraction: window.remainingFraction,
+                expectedRemainingFraction: window.expectedRemainingFraction(),
+                color: NotchPalette.pace(projection?.verdict),
+                diameter: 26,
+                showsNumber: false
+            )
+            VStack(alignment: .leading, spacing: 0) {
+                Text("\(Int((window.remainingFraction * 100).rounded()))% left")
+                    .font(.system(size: 11.5, weight: .semibold))
+                    .foregroundStyle(.white)
+                if let pace = UsageCopy.paceText(projection: projection, resetsAt: window.resetsAt) {
+                    Text(pace)
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(NotchPalette.pace(projection?.verdict))
+                }
+            }
+            .lineLimit(1)
+        }
     }
 }
 

@@ -27,19 +27,30 @@ struct NotchRule: View {
 
 /// `muted` is the settings list's quieter row.
 struct BrandRow: View {
-    let provider: any UsageProvider
+    let name: String
+    let logoAssetName: String
     var muted = false
+
+    init(provider: any UsageProvider, muted: Bool = false) {
+        self.init(name: provider.name, logoAssetName: provider.logoAssetName, muted: muted)
+    }
+
+    init(name: String, logoAssetName: String, muted: Bool = false) {
+        self.name = name
+        self.logoAssetName = logoAssetName
+        self.muted = muted
+    }
 
     var body: some View {
         HStack(spacing: 7) {
-            Image(provider.logoAssetName)
+            Image(logoAssetName)
                 .renderingMode(.template)
                 .resizable()
                 .scaledToFit()
                 .frame(width: muted ? 12 : 13, height: muted ? 12 : 13)
             // A second Claude account's name ("Claude personal") just fits
             // a gauge column once it may shrink a little.
-            Text(provider.name)
+            Text(name)
                 .font(.system(size: muted ? 11.5 : 12, weight: muted ? .regular : .semibold))
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
@@ -57,6 +68,9 @@ struct UsageRing: View {
     var expectedRemainingFraction: Double?
     let color: Color
     let diameter: CGFloat
+    /// Off where the gauge is too small to read it and the number sits
+    /// beside it instead.
+    var showsNumber = true
 
     var body: some View {
         ZStack {
@@ -74,13 +88,15 @@ struct UsageRing: View {
                     .offset(y: -diameter / 2)
                     .rotationEffect(.degrees(expectedRemainingFraction * 360))
             }
-            VStack(spacing: -2) {
-                Text("\(Int((remainingFraction * 100).rounded()))%")
-                    .font(.system(size: diameter * 0.23, weight: .semibold))
-                    .foregroundStyle(.white)
-                Text("left")
-                    .font(.system(size: diameter * 0.11))
-                    .foregroundStyle(.white.opacity(0.55))
+            if showsNumber {
+                VStack(spacing: -2) {
+                    Text("\(Int((remainingFraction * 100).rounded()))%")
+                        .font(.system(size: diameter * 0.23, weight: .semibold))
+                        .foregroundStyle(.white)
+                    Text("left")
+                        .font(.system(size: diameter * 0.11))
+                        .foregroundStyle(.white.opacity(0.55))
+                }
             }
         }
         .frame(width: diameter, height: diameter)

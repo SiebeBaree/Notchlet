@@ -11,19 +11,23 @@ final class AgentWaits {
     private let defaults: UserDefaults
     private let installedProviderIDs: () -> [String]
     private let claudeConfigDirs: () -> [URL]
+    private let codexHomes: () -> [URL]
     private let socket = HookSocket()
     private let installer = AgentHookInstaller()
     private(set) var waits: [AgentWait] = []
 
-    /// `claudeConfigDirs` are the Claude config folders beside `~/.claude`.
+    /// `claudeConfigDirs` and `codexHomes` are the account folders beside
+    /// `~/.claude` and `~/.codex`.
     init(
         defaults: UserDefaults = .standard,
         installedProviderIDs: @escaping () -> [String],
-        claudeConfigDirs: @escaping () -> [URL] = { [] }
+        claudeConfigDirs: @escaping () -> [URL] = { [] },
+        codexHomes: @escaping () -> [URL] = { [] }
     ) {
         self.defaults = defaults
         self.installedProviderIDs = installedProviderIDs
         self.claudeConfigDirs = claudeConfigDirs
+        self.codexHomes = codexHomes
     }
 
     var isEnabled: Bool { defaults.bool(forKey: Self.enabledDefaultsKey) }
@@ -40,22 +44,22 @@ final class AgentWaits {
             object: nil
         )
         guard isEnabled else { return }
-        installer.install(targets, claudeConfigDirs: claudeConfigDirs())
+        installer.install(targets, claudeConfigDirs: claudeConfigDirs(), codexHomes: codexHomes())
         listen()
     }
 
     func installHooks() {
         guard isEnabled else { return }
-        installer.install(targets, claudeConfigDirs: claudeConfigDirs())
+        installer.install(targets, claudeConfigDirs: claudeConfigDirs(), codexHomes: codexHomes())
     }
 
     func setEnabled(_ enabled: Bool) {
         defaults.set(enabled, forKey: Self.enabledDefaultsKey)
         if enabled {
-            installer.install(targets, claudeConfigDirs: claudeConfigDirs())
+            installer.install(targets, claudeConfigDirs: claudeConfigDirs(), codexHomes: codexHomes())
             listen()
         } else {
-            installer.remove(claudeConfigDirs: claudeConfigDirs())
+            installer.remove(claudeConfigDirs: claudeConfigDirs(), codexHomes: codexHomes())
             socket.stop()
             waits = []
         }

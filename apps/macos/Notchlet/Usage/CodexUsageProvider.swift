@@ -1,25 +1,60 @@
 import Foundation
 
-/// Reads the tokens in `~/.codex/auth.json` and calls the endpoint behind
-/// the CLI's `/status` screen. Which windows exist is decided server-side
-/// per plan (5h+weekly on Plus, weekly only on Pro, monthly on Go), so
-/// durations and labels come from the response. Tokens are never refreshed:
-/// OpenAI rejects a reused refresh token, so a refresh behind the CLI's
-/// back could sign it out.
+/// Reads the tokens in an account's `auth.json` and calls the endpoint
+/// behind the CLI's `/status` screen. Which windows exist is decided
+/// server-side per plan (5h+weekly on Plus, weekly only on Pro, monthly on
+/// Go), so durations and labels come from the response. Notchlet never
+/// refreshes a token: OpenAI rejects a reused refresh token, so a refresh
+/// behind the CLI's back could sign it out. Once one expired, Codex renews
+/// it itself through `CodexAppServer`.
+///
+/// One instance per account (`CodexAccount`), each with its own token,
+/// threads and settings.
 struct CodexUsageProvider: HTTPUsageProvider {
-    let id = "codex"
-    let name = "Codex"
+    let codexAccount: CodexAccount
+    let id: String
+    let name: String
+    let kind = "codex"
     let logoAssetName = "OpenAILogo"
     let usageURL = URL(string: "https://chatgpt.com/backend-api/wham/usage")!
-    let signInHint = "Run codex login"
+    let signInHint: String
 
     static let cliOption = AuthOption(id: "cli", label: "Codex CLI")
     let authOptions = [Self.cliOption]
-    let history: (any UsageHistorySource)? = CodexHistorySource()
-    let secrets: (any SecretScanSource)? = CodexSecretSource()
+    let history: (any UsageHistorySource)?
+    let secrets: (any SecretScanSource)?
+    /// Who signed in there and which thread folders it reads can change
+    /// after launch.
+    var setup: AnyHashable? { codexAccount }
+    var account: ProviderAccount? { codexAccount.account }
 
+    init(account: CodexAccount = .default) {
+        codexAccount = account
+        id = account.providerID
+        name = account.name
+        signInHint = account.isDefault ? "Run codex login" : "Run CODEX_HOME=\(account.shellPath) codex login"
+        history = account.threadRoots.isEmpty ? nil : CodexHistorySource(roots: account.threadRoots)
+        secrets = account.threadRoots.isEmpty ? nil : CodexSecretSource(roots: account.threadRoots)
+    }
+
+    /// A found account is installed by definition.
     var isInstalled: Bool {
-        CredentialSupport.homePathExists(".codex")
+        !codexAccount.isDefault || FileManager.default.fileExists(atPath: codexAccount.home.path)
+    }
+
+    func fetchUsage() async throws -> UsageSnapshot {
+        do {
+            return try await fetchFromEndpoint()
+        } catch ProviderError.notAvailable(.expired) {
+            guard let codex = CodexAppServer.executable() else { throw ProviderError.notAvailable(.expired) }
+            let limits = try await CodexAppServer.limits(executable: codex, codexHome: codexAccount.home)
+            return UsageSnapshot(
+                windows: limits.windows,
+                fetchedAt: .now,
+                authOptionID: Self.cliOption.id,
+                plan: UsagePlan.chatGPT(planType: limits.planType)
+            )
+        }
     }
 
     func authHeaders(for option: AuthOption) throws -> [String: String] {
@@ -39,8 +74,10 @@ struct CodexUsageProvider: HTTPUsageProvider {
 
         // An API-key login has no tokens object; the endpoint only answers
         // ChatGPT logins.
-        guard let auth: Auth = CredentialSupport.homeJSON(".codex/auth.json") else {
-            throw ProviderError.notAvailable(.signedOut)
+        guard let data = try? Data(contentsOf: codexAccount.authURL),
+              let auth = try? JSONDecoder().decode(Auth.self, from: data)
+        else {
+            throw ProviderError.notAvailable(codexAccount.keepsLoginInKeychain ? .inKeychain : .signedOut)
         }
         guard let expiry = CredentialSupport.jwtExpiry(of: auth.tokens.accessToken), expiry > .now else {
             throw ProviderError.notAvailable(.expired)
