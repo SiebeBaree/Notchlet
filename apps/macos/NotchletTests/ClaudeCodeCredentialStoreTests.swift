@@ -16,7 +16,7 @@ struct ClaudeCodeCredentialStoreTests {
         // sha256("/tmp/claude-work") starts with bfc1769a, the item Claude
         // Code writes for CLAUDE_CONFIG_DIR=/tmp/claude-work.
         #expect(services.first == "Claude Code-credentials-bfc1769a")
-        #expect(services.contains("Claude Code-credentials-\(ClaudeCodeAccounts.hashPrefix("/tmp/claude-work/"))"))
+        #expect(services.contains("Claude Code-credentials-\(AccountFolders.hashPrefix("/tmp/claude-work/"))"))
         #expect(Set(services).count == services.count)
     }
 

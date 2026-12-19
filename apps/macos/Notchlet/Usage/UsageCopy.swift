@@ -94,17 +94,39 @@ enum UsageCopy {
             if problem == .keychainAccess {
                 return ("Keychain access paused", "Keychain access paused. Retry in provider settings.")
             }
+            if problem == .inKeychain {
+                return (
+                    "Login in keychain",
+                    "Login in the keychain. Set cli_auth_credentials_store to \"file\" in config.toml and sign in again."
+                )
+            }
             let title = switch problem {
             case .rejected: "Login rejected"
             case .expired: "Login expired"
             case .signedOut: "Not signed in"
             case .keychainAccess: "Keychain access paused"
+            case .inKeychain: "Login in keychain"
             }
             return (title, "\(title). \(signInHint).")
         case .rateLimited:
             return ("Rate limited", "Rate limited, retrying \(retryText(retryAt, now: now))")
         case .error:
             return ("Request failed", "Request failed, retrying \(retryText(retryAt, now: now))")
+        }
+    }
+
+    /// A second folder named "work", made and signed in to once, and the
+    /// alias that starts the CLI in it. Nil for a CLI with one login.
+    static func addAccountCommands(kind: String) -> (signIn: String, alias: String)? {
+        switch kind {
+        case "claude-code":
+            ("mkdir -p ~/.claude-work && CLAUDE_CONFIG_DIR=~/.claude-work claude",
+             "alias claude-work='CLAUDE_CONFIG_DIR=~/.claude-work claude'")
+        case "codex":
+            ("mkdir -p ~/.codex-work && CODEX_HOME=~/.codex-work codex login",
+             "alias codex-work='CODEX_HOME=~/.codex-work codex'")
+        default:
+            nil
         }
     }
 

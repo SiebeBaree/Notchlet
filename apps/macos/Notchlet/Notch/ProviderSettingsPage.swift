@@ -13,9 +13,6 @@ struct ProviderSettingsPage: View {
     @State private var selection: AuthSelection
     @State private var storedSecrets: Set<String>
     @State private var notice: String?
-    /// Loaded on appear rather than in `init`, which runs on every redraw,
-    /// and `.claude.json` can be megabytes.
-    @State private var signedInEmail: String?
 
     init(store: UsageStore, providerID: String, back: @escaping () -> Void) {
         self.store = store
@@ -73,8 +70,8 @@ struct ProviderSettingsPage: View {
                     .font(.system(size: 10))
                     .foregroundStyle(isProblem(entry.state) ? NotchPalette.amber : .white.opacity(0.5))
                 if let account = shownAccount {
-                    if let signedInEmail {
-                        detailRow("Account", signedInEmail)
+                    if let email = account.email {
+                        detailRow("Account", email)
                     }
                     detailRow("Folder", account.displayPath)
                 }
@@ -91,21 +88,24 @@ struct ProviderSettingsPage: View {
                         .font(.system(size: 10))
                         .foregroundStyle(.white.opacity(0.4))
                 }
+                // A provider with several accounts teaches this on its
+                // list of accounts instead.
+                if siblings.count == 1 {
+                    AddAccountSection(kind: provider.kind)
+                }
             }
-            .task(id: shownAccount?.providerID) {
-                guard let account = shownAccount else { return }
-                signedInEmail = await Task.detached(priority: .utility) {
-                    account.signedInAccount()?.emailAddress
-                }.value
-            }
+            .onAppear { store.rediscover() }
         }
     }
 
-    /// Only beside another Claude account, where it tells the two apart.
-    private var shownAccount: ClaudeCodeAccount? {
-        let accounts = store.entries.compactMap { ($0.provider as? ClaudeCodeUsageProvider)?.account }
-        guard accounts.count > 1 else { return nil }
-        return accounts.first { $0.providerID == providerID }
+    private var siblings: [UsageStore.Entry] {
+        guard let kind = entry?.provider.kind else { return [] }
+        return store.entries.filter { $0.provider.kind == kind }
+    }
+
+    /// Only beside another account, where it tells the two apart.
+    private var shownAccount: ProviderAccount? {
+        siblings.count > 1 ? entry?.provider.account : nil
     }
 
     private func detailRow(_ label: String, _ value: String) -> some View {

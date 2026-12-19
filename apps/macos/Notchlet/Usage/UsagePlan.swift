@@ -7,6 +7,13 @@ nonisolated struct UsagePlan: Codable, Equatable, Sendable {
     let name: String
     let monthlyPrice: Double?
 
+    /// "Max 20x" from "Claude Max 20x", for a row that already sits under
+    /// the provider's name.
+    var shortName: String {
+        let words = name.split(separator: " ")
+        return words.count > 1 ? words.dropFirst().joined(separator: " ") : name
+    }
+
     /// Claude Code's credentials carry `subscriptionType` ("pro", "max")
     /// and, on Max, `rateLimitTier` ("default_claude_max_20x").
     static func claude(subscriptionType: String?, rateLimitTier: String?) -> UsagePlan? {

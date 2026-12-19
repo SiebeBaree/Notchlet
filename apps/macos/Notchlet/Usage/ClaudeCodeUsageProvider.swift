@@ -17,9 +17,10 @@ import os
 /// first takes the answer Claude Code saved in `.claude.json` when that
 /// is recent.
 struct ClaudeCodeUsageProvider: HTTPUsageProvider {
-    let account: ClaudeCodeAccount
+    let claudeAccount: ClaudeCodeAccount
     let id: String
     let name: String
+    let kind = "claude-code"
     let logoAssetName = "ClaudeLogo"
     let usageURL = URL(string: "https://api.anthropic.com/api/oauth/usage")!
     let signInHint: String
@@ -33,12 +34,13 @@ struct ClaudeCodeUsageProvider: HTTPUsageProvider {
     let secrets: (any SecretScanSource)?
     /// Which account reads shared transcripts and which links lead to the
     /// folder can change after launch.
-    var setup: AnyHashable? { account }
+    var setup: AnyHashable? { claudeAccount }
+    var account: ProviderAccount? { claudeAccount.account }
 
     /// A found account is signed in by definition; the default one counts
     /// as soon as Claude Code or Claude Desktop has been used.
     var isInstalled: Bool {
-        !account.isDefault || CredentialSupport.homePathExists(".claude") || ClaudeDesktopTokenCache.isPresent
+        !claudeAccount.isDefault || CredentialSupport.homePathExists(".claude") || ClaudeDesktopTokenCache.isPresent
     }
 
     private nonisolated static let sessionDuration: TimeInterval = 5 * 3600
@@ -49,7 +51,7 @@ struct ClaudeCodeUsageProvider: HTTPUsageProvider {
 
     /// Desktop signs in one account, the one in the default folder.
     init(account: ClaudeCodeAccount = .default) {
-        self.account = account
+        claudeAccount = account
         id = account.providerID
         name = account.name
         signInHint = account.isDefault
@@ -58,10 +60,10 @@ struct ClaudeCodeUsageProvider: HTTPUsageProvider {
         authOptions = account.isDefault
             ? [Self.keychainOption, Self.fileOption, Self.desktopOption]
             : [Self.keychainOption, Self.fileOption]
-        history = account.ownsTranscripts
-            ? ClaudeCodeHistorySource(projectsDirectory: account.projectsDirectory) : nil
-        secrets = account.ownsTranscripts
-            ? ClaudeCodeSecretSource(projectsDirectory: account.projectsDirectory) : nil
+        history = account.transcriptDirectories.isEmpty
+            ? nil : ClaudeCodeHistorySource(projectsDirectories: account.transcriptDirectories)
+        secrets = account.transcriptDirectories.isEmpty
+            ? nil : ClaudeCodeSecretSource(projectsDirectories: account.transcriptDirectories)
         store = ClaudeCodeCredentialStore(configDir: account.configDir, links: account.links)
     }
 
@@ -70,7 +72,7 @@ struct ClaudeCodeUsageProvider: HTTPUsageProvider {
     func fetchUsage() async throws -> UsageSnapshot {
         let selection = ProviderAuthSettings.selection(for: id, options: authOptions)
         if let option = selection.resolve(authOptions).first, option != Self.desktopOption,
-           let data = try? Data(contentsOf: account.globalConfigURL),
+           let data = try? Data(contentsOf: claudeAccount.globalConfigURL),
            let saved = Self.savedUsage(fromConfig: data, authOptionID: option.id),
            saved.fetchedAt.timeIntervalSinceNow > -minimumInterval
         {

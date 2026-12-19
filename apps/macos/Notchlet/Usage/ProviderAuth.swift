@@ -89,6 +89,9 @@ nonisolated enum AuthProblem: Int, Codable, Comparable, Sendable {
     case expired
     case rejected
     case keychainAccess
+    /// Codex was set to keep its login in the keychain, where reading it
+    /// would prompt.
+    case inKeychain
 
     static func < (lhs: Self, rhs: Self) -> Bool {
         lhs.rawValue < rhs.rawValue

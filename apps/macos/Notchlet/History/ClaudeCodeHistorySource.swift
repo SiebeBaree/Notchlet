@@ -9,8 +9,8 @@ nonisolated struct ClaudeCodeHistorySource: UsageHistorySource {
 
     private let reader: LogDirectoryReader<ClaudeCodeLogParser>
 
-    init(projectsDirectory: URL = Self.defaultProjectsDirectory) {
-        reader = LogDirectoryReader(roots: [projectsDirectory])
+    init(projectsDirectories: [URL] = [Self.defaultProjectsDirectory]) {
+        reader = LogDirectoryReader(roots: projectsDirectories)
     }
 
     var revision: UInt64? { get async { await reader.revision } }

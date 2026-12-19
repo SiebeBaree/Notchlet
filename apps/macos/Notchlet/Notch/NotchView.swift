@@ -263,14 +263,15 @@ struct NotchView: View {
     @ViewBuilder
     private var cornerHeader: some View {
         if pane == .usage {
-            let shown = UsagePane.shownEntries(in: store)
+            let groups = UsagePane.shownGroups(in: store)
             Group {
-                if shown.count == 1, let entry = shown.first {
+                if groups.count == 1, let group = groups.first, let entry = group.entries.first {
                     VStack(alignment: .leading, spacing: 0) {
-                        BrandRow(provider: entry.provider)
+                        BrandRow(name: group.entries.count > 1 ? group.name : entry.provider.name,
+                                 logoAssetName: group.logoAssetName)
                             .lineLimit(1)
                             .minimumScaleFactor(0.6)
-                        if let fetchedAt = entry.snapshot?.fetchedAt {
+                        if let fetchedAt = group.entries.compactMap(\.snapshot?.fetchedAt).min() {
                             FetchAge(fetchedAt: fetchedAt)
                                 .font(.system(size: 10))
                                 .foregroundStyle(.white.opacity(0.4))
@@ -280,7 +281,7 @@ struct NotchView: View {
                     }
                     .contentShape(.rect)
                     .onTapGesture { showHistory(for: entry.id) }
-                } else if shown.count > 1 {
+                } else if groups.count > 1 {
                     UsageRefreshButton(store: store, showsAge: true)
                 }
             }
@@ -322,7 +323,7 @@ struct NotchView: View {
                 }
                 .help("Update to \(version)")
             }
-            if pane == .usage, UsagePane.soloEntry(in: store) != nil {
+            if pane == .usage, UsagePane.soloGroup(in: store) != nil {
                 UsageRefreshButton(store: store)
             }
             NotchIconButton(systemName: "square.and.arrow.up") {

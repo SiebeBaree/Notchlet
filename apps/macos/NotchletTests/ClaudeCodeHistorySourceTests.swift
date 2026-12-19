@@ -67,7 +67,7 @@ struct ClaudeCodeHistorySourceTests {
         try Data((subagentLine + "\n").utf8).write(to: session.appending(path: "subagents/agent-1.jsonl"))
         try Data("ignored".utf8).write(to: root.appending(path: "-Users-me-project/notes.txt"))
 
-        let events = try await ClaudeCodeHistorySource(projectsDirectory: root).events(since: nil)
+        let events = try await ClaudeCodeHistorySource(projectsDirectories: [root]).events(since: nil)
 
         #expect(events.count == 3)
         #expect(Set(UsageRollup.deduplicated(events).map(\.id)) == ["msg_011Ceg2LXENYe8zMTDKniJRY", "msg_sub"])

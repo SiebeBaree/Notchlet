@@ -8,6 +8,11 @@
   colors, can lead with your API cost as a multiple of your plan and shows
   bars or a calendar. The options sit in one even column, choices that cannot
   apply are hidden, and the image can be shared or dragged out.
+- Show several Codex accounts, each in its own `CODEX_HOME` folder, next to
+  several Claude accounts. Accounts sit under their provider in the notch,
+  so they no longer take a slot each, and settings shows how to add one.
+- Bring back a Codex account whose login expired after ten idle days. The
+  Codex CLI renews it when Notchlet asks it for the limits.
 
 ## 0.8.5
 

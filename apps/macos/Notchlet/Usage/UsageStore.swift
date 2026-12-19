@@ -33,7 +33,8 @@ final class UsageStore {
         var id: String { provider.id }
     }
 
-    /// Three summary gauges fit side by side in the expanded panel.
+    /// Three columns fit side by side in the expanded panel. A column holds
+    /// every account of its kind, so this counts kinds.
     static let maxActiveProviders = 3
 
     /// Closed-panel poll interval in minutes; the settings picker writes the
@@ -77,12 +78,13 @@ final class UsageStore {
         for provider in providers {
             enabled[provider.id] = defaults.object(forKey: Self.enabledDefaultsKey(provider.id)) as? Bool
         }
-        var openSlots = Self.maxActiveProviders - enabled.values.filter { $0 == true }.count
+        var onKinds = Set(providers.filter { enabled[$0.id] == true }.map(\.kind))
         for provider in providers where enabled[provider.id] == nil {
-            let on = provider.isInstalled && openSlots > 0
+            let on = provider.isInstalled
+                && (onKinds.contains(provider.kind) || onKinds.count < Self.maxActiveProviders)
             enabled[provider.id] = on
             if on {
-                openSlots -= 1
+                onKinds.insert(provider.kind)
             }
         }
         providerEnabled = enabled
@@ -113,13 +115,14 @@ final class UsageStore {
         )
     }
 
-    /// A second Claude account, at launch or signed in since. Each goes
-    /// after the last entry of its own type, so accounts stay together, and
-    /// only ever takes a free slot: updating must never switch off a
-    /// provider someone was looking at. A known provider is swapped in only
-    /// when its `setup` changed, say which account reads a shared
-    /// transcripts folder, so that folder is never read twice; otherwise the
-    /// one in place keeps its cached token. Returns whether anything changed.
+    /// Another Claude or Codex account, at launch or signed in since. Each
+    /// goes after the last entry of its kind, so accounts stay together. It
+    /// joins a kind that is on, and otherwise only ever takes a free slot:
+    /// updating must never switch off a provider someone was looking at. A
+    /// known provider is swapped in only when its `setup` changed, say which
+    /// account reads a shared transcripts folder, so that folder is never
+    /// read twice; otherwise the one in place keeps its cached token.
+    /// Returns whether anything changed.
     @discardableResult
     func adopt(_ providers: [any UsageProvider]) -> Bool {
         var added = false
@@ -132,9 +135,8 @@ final class UsageStore {
                 continue
             }
             let stored = defaults.object(forKey: Self.enabledDefaultsKey(provider.id)) as? Bool
-            let enabled = (stored ?? provider.isInstalled) && canEnableMore
-            let kind = ObjectIdentifier(type(of: provider))
-            let index = entries.lastIndex { ObjectIdentifier(type(of: $0.provider)) == kind }
+            let enabled = (stored ?? provider.isInstalled) && canEnable(provider.kind)
+            let index = entries.lastIndex { $0.provider.kind == provider.kind }
                 .map { $0 + 1 } ?? entries.endIndex
             entries.insert(Self.entry(for: provider, defaults: defaults), at: index)
             providerEnabled[provider.id] = enabled
@@ -165,14 +167,23 @@ final class UsageStore {
         providerEnabled[providerID] ?? true
     }
 
-    var canEnableMore: Bool {
-        entries.filter { isEnabled($0.id) }.count < Self.maxActiveProviders
+    /// The kinds with at least one account on, in settings order.
+    var enabledKinds: [String] {
+        var seen: Set<String> = []
+        return entries.filter { isEnabled($0.id) }.map(\.provider.kind).filter { seen.insert($0).inserted }
+    }
+
+    /// Another account of a kind that is on needs no slot.
+    func canEnable(_ kind: String) -> Bool {
+        let on = enabledKinds
+        return on.contains(kind) || on.count < Self.maxActiveProviders
     }
 
     /// Ignores a request past the cap; the toggle is disabled then, so this
     /// only guards a race.
     func setEnabled(_ providerID: String, _ enabled: Bool) {
-        if enabled, !isEnabled(providerID), !canEnableMore {
+        guard let entry = entries.first(where: { $0.id == providerID }) else { return }
+        if enabled, !isEnabled(providerID), !canEnable(entry.provider.kind) {
             return
         }
         providerEnabled[providerID] = enabled

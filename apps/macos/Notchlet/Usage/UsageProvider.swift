@@ -24,6 +24,11 @@ protocol UsageProvider: Sendable {
     /// What the provider was built from, when that can change while it
     /// runs: a rediscovered provider whose setup differs replaces it.
     var setup: AnyHashable? { get }
+    /// Shared by every account of one CLI. The notch shows a kind as one
+    /// column and the three slots count kinds, not accounts.
+    var kind: String { get }
+    /// Set for a CLI that can hold several logins, each in its own folder.
+    var account: ProviderAccount? { get }
 
     func fetchUsage() async throws -> UsageSnapshot
     /// Called only when the user explicitly retries or changes sign-in settings.
@@ -36,6 +41,8 @@ extension UsageProvider {
     var history: (any UsageHistorySource)? { nil }
     var secrets: (any SecretScanSource)? { nil }
     var setup: AnyHashable? { nil }
+    var kind: String { id }
+    var account: ProviderAccount? { nil }
 }
 
 /// An endpoint-backed provider: the URL, the headers per auth option and
