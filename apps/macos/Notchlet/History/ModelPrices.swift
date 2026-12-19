@@ -196,7 +196,7 @@ nonisolated enum ModelPrices {
         "gpt-5.6-cyber": .openAI(input: 12.5, output: 75, cacheRead: 1.25, cacheWrite: 15.625),
         "gpt-6-cyber": .openAI(input: 20, output: 100, cacheRead: 2, cacheWrite: 25),
 
-        // Google text rates checked December 5, 2026. Storage time is absent from the logs.
+        // Google text rates checked December 19, 2026. Storage time is absent from the logs.
         // https://ai.google.dev/gemini-api/docs/pricing
         // Argon, Carbon and Flash 3.6 through 3.8 are on promotional rates.
         // `laterRates` holds what they cost after.
@@ -210,6 +210,7 @@ nonisolated enum ModelPrices {
             cacheWrite5m: 1.5,
             cacheWrite1h: 1.5
         ),
+        "gemini-helium": ModelPrice(input: 1.5, output: 7.5, cacheRead: 0.075, cacheWrite5m: 1.5, cacheWrite1h: 1.5),
         "gemini-3.5-flash": ModelPrice(input: 1.5, output: 9, cacheRead: 0.15, cacheWrite5m: 1.5, cacheWrite1h: 1.5),
         "gemini-3.6-flash": ModelPrice(
             input: 0.75,
