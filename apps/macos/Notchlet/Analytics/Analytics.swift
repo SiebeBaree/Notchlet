@@ -15,7 +15,7 @@ enum Analytics {
 
     private static let optOutKey = "analyticsOptOut"
     private static let distinctIDKey = "analyticsDistinctID"
-    private static let lastRunVersionKey = "analyticsLastRunVersion"
+    static let lastRunVersionKey = "analyticsLastRunVersion"
     private static let lastHeartbeatDayKey = "analyticsLastHeartbeatDay"
 
     private static let launchedAt = Date()

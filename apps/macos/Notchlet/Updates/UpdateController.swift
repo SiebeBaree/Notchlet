@@ -15,6 +15,8 @@ final class UpdateController: NSObject {
 
     /// Nil once the update got attention.
     private(set) var availableUpdateVersion: String?
+    /// What changed in the update this Mac just got, until Got it.
+    private(set) var releaseNotes: ReleaseNotes?
 
     @ObservationIgnored private var updaterController: SPUStandardUpdaterController!
     /// Sparkle's handle to install the downloaded update and relaunch.
@@ -34,6 +36,30 @@ final class UpdateController: NSObject {
             updaterDelegate: self,
             userDriverDelegate: self
         )
+        releaseNotes = Self.unseenReleaseNotes()
+    }
+
+    func acknowledgeReleaseNotes() {
+        guard let releaseNotes else { return }
+        UserDefaults.standard.set(releaseNotes.version, forKey: ReleaseNotes.seenVersionDefaultsKey)
+        self.releaseNotes = nil
+    }
+
+    /// Nothing kept the seen version before 0.9.1, so an update from an
+    /// older one goes by the last version analytics saw run, read before
+    /// `Analytics.bootstrap()` overwrites it. Neither key means a fresh
+    /// install, which has nothing to catch up on.
+    private static func unseenReleaseNotes(defaults: UserDefaults = .standard) -> ReleaseNotes? {
+        guard !DeviceInfo.isDevelopment else { return nil }
+        let version = DeviceInfo.appVersion
+        let seen = defaults.string(forKey: ReleaseNotes.seenVersionDefaultsKey)
+            ?? defaults.string(forKey: Analytics.lastRunVersionKey)
+            ?? version
+        let notes = Bundle.main.url(forResource: "CHANGELOG", withExtension: "md")
+            .flatMap { try? String(contentsOf: $0, encoding: .utf8) }
+            .flatMap { ReleaseNotes(changelog: $0, after: seen, through: version) }
+        defaults.set(notes == nil ? version : seen, forKey: ReleaseNotes.seenVersionDefaultsKey)
+        return notes
     }
 
     /// Persisted by Sparkle itself, seeded from SUEnableAutomaticChecks.
