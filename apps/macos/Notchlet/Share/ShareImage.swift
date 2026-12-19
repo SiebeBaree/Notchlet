@@ -277,6 +277,8 @@ private struct ShareHeader: View {
     let size: CGFloat
 
     var body: some View {
+        // Five names leave the period no room on the notch look.
+        let showsNames = content.providers.count < 5
         HStack(spacing: 18) {
             ForEach(content.providers, id: \.id) { provider in
                 HStack(spacing: 8) {
@@ -285,9 +287,11 @@ private struct ShareHeader: View {
                         .resizable()
                         .scaledToFit()
                         .frame(width: size, height: size)
-                    Text(provider.name)
-                        .font(.system(size: size, weight: .semibold))
-                        .lineLimit(1)
+                    if showsNames {
+                        Text(provider.name)
+                            .font(.system(size: size, weight: .semibold))
+                            .lineLimit(1)
+                    }
                 }
             }
             Spacer(minLength: 20)

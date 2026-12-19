@@ -238,7 +238,9 @@ struct NotchView: View {
 
             switch pane {
             case .settings:
-                NotchSettingsView(store: store, updater: updater, scanner: scanner, alerts: alerts, waits: waits)
+                NotchSettingsView(
+                    store: store, history: history, updater: updater, scanner: scanner, alerts: alerts, waits: waits
+                )
             case .secrets:
                 SecretsPane(scanner: scanner)
             case .alerts:

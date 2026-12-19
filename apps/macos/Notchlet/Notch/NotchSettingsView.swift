@@ -13,6 +13,7 @@ struct NotchSettingsView: View {
     }
 
     let store: UsageStore
+    let history: UsageHistory
     let updater: UpdateController
     let scanner: SecretScanner
     let alerts: UsageAlerts
@@ -23,6 +24,7 @@ struct NotchSettingsView: View {
     @AppStorage(SecretScanner.enabledDefaultsKey) private var secretScanEnabled = true
     @AppStorage(UsageStore.intervalDefaultsKey) private var refreshMinutes = 10
     @AppStorage(UsageRing.timeMarkerDefaultsKey) private var showGaugeTimeMarker = false
+    @AppStorage(UsageHistory.countsOtherMacsDefaultsKey) private var countsOtherMacs = false
     @State private var autoChecksForUpdates: Bool
     /// Mirrors SMAppService, which the system can overrule.
     @State private var startsAtLogin = LoginItem.isEnabled
@@ -30,8 +32,16 @@ struct NotchSettingsView: View {
     /// Takes the version label's slot until the pane closes.
     @State private var notice: String?
 
-    init(store: UsageStore, updater: UpdateController, scanner: SecretScanner, alerts: UsageAlerts, waits: AgentWaits) {
+    init(
+        store: UsageStore,
+        history: UsageHistory,
+        updater: UpdateController,
+        scanner: SecretScanner,
+        alerts: UsageAlerts,
+        waits: AgentWaits
+    ) {
         self.store = store
+        self.history = history
         self.updater = updater
         self.scanner = scanner
         self.alerts = alerts
@@ -174,6 +184,15 @@ struct NotchSettingsView: View {
                 isOn: $showGaugeTimeMarker
             )
             .zIndex(0.5)
+            toggleRow(
+                "Count my other Macs",
+                tip: history.macProblem.map(HistoryCopy.macProblem) ?? Self.otherMacsTip,
+                isOn: Binding(
+                    get: { countsOtherMacs },
+                    set: { history.setCountsOtherMacs($0) }
+                )
+            )
+            .zIndex(0.25)
             HStack {
                 Text("Refresh every")
                     .font(.system(size: 11.5))
@@ -262,6 +281,9 @@ struct NotchSettingsView: View {
         return "Runs betterleaks over \(chats) on this Mac, once the Mac has been idle for two minutes and then "
             + "\(cadence) over what changed. Nothing leaves the Mac."
     }
+
+    static let otherMacsTip = "Turn it on on each Mac. Each writes its daily totals to iCloud Drive and the "
+        + "historic view adds them up. Prompts and file names never leave the Mac."
 
     static let agentWaitTip = "Draws a line around the notch while an agent waits on you. Blue means it finished "
         + "its turn, amber means it is asking for permission or an answer. Hovering, switching back to its terminal "

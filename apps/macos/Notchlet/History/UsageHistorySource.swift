@@ -9,11 +9,15 @@ nonisolated protocol UsageHistorySource: Sendable {
     func events(since: Date?) async throws -> [UsageEvent]
     var revision: UInt64? { get async }
     func discardEvents(before date: Date) async
+    /// The source reads the whole account rather than this Mac's logs, so
+    /// sharing it with other Macs would count it once per Mac.
+    var coversEveryMac: Bool { get }
 }
 
 nonisolated extension UsageHistorySource {
     var revision: UInt64? { get async { nil } }
     func discardEvents(before date: Date) async {}
+    var coversEveryMac: Bool { false }
 }
 
 /// One line of a JSONL log, with a per-file state carried between lines.

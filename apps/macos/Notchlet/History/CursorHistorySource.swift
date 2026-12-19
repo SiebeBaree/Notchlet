@@ -8,6 +8,8 @@ nonisolated struct CursorHistorySource: UsageHistorySource {
     static let exportURL = URL(string: "https://cursor.com/api/dashboard/export-usage-events-csv")!
     static let firstWindow: TimeInterval = 366 * 24 * 3600
 
+    var coversEveryMac: Bool { true }
+
     func events(since: Date?) async throws -> [UsageEvent] {
         let now = Date.now
         var components = URLComponents(url: Self.exportURL, resolvingAgainstBaseURL: false)!

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.9.0
+
 - Add Antigravity. Its limits come from the `agy` CLI and its history from
   the editor's and the CLI's conversation transcripts.
 - Rebuild the share view. The image comes as the notch or a poster in three
@@ -13,6 +15,9 @@
   so they no longer take a slot each, and settings shows how to add one.
 - Bring back a Codex account whose login expired after ten idle days. The
   Codex CLI renews it when Notchlet asks it for the limits.
+- Count your other Macs. Turn it on in settings and each Mac writes its
+  daily totals to iCloud Drive, the historic view adds them up with each
+  Mac's share under the models, and the image says how many Macs it covers.
 
 ## 0.8.5
 

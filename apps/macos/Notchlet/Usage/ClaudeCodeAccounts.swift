@@ -12,6 +12,8 @@ nonisolated struct ClaudeCodeAccount: Hashable, Sendable {
     let label: String?
     /// Who signed in there, as Claude Code saved it.
     var email: String?
+    /// `ProviderAccount.key` of the signed-in account.
+    var key: String?
     /// The `projects` folders this account reads: its own, unless another
     /// account already reads it through a link (`cswap run` sets that up),
     /// plus those of folders signed in to the same account. No day is
@@ -22,10 +24,11 @@ nonisolated struct ClaudeCodeAccount: Hashable, Sendable {
     /// link is stored under the link's name.
     var links: [URL] = []
 
-    init(configDir: URL, label: String?, email: String? = nil, links: [URL] = []) {
+    init(configDir: URL, label: String?, email: String? = nil, key: String? = nil, links: [URL] = []) {
         self.configDir = configDir
         self.label = label
         self.email = email
+        self.key = key
         self.links = links
         transcriptDirectories = [configDir.appending(path: "projects")]
     }
@@ -48,7 +51,7 @@ nonisolated struct ClaudeCodeAccount: Hashable, Sendable {
 
     var projectsDirectory: URL { configDir.appending(path: "projects") }
 
-    var account: ProviderAccount { ProviderAccount(label: label, email: email, folder: configDir) }
+    var account: ProviderAccount { ProviderAccount(label: label, email: email, key: key, folder: configDir) }
 
     var shellPath: String { AccountFolders.shellPath(configDir) }
 
@@ -83,6 +86,7 @@ enum ClaudeCodeAccounts {
                 configDir: group.folder,
                 label: AccountFolders.label(forFolder: group.folder.lastPathComponent, dropping: "claude"),
                 email: signedIn.emailAddress,
+                key: signedIn.accountUuid.map(ProviderAccount.key),
                 links: group.links
             )
             return (account: account, uuid: signedIn.accountUuid)
@@ -91,11 +95,12 @@ enum ClaudeCodeAccounts {
             $1.account.label ?? "",
             $1.account.configDir.path
         ) }
-        // Only worth reading beside another account, where it names the
-        // default one.
-        let defaultLogin = signedIn.isEmpty ? nil : oauthAccount(at: globalConfigURL(in: defaultDir, isDefault: true))
-        let found = [(ClaudeCodeAccount(configDir: defaultDir, label: nil, email: defaultLogin?.emailAddress),
-                      defaultLogin?.accountUuid)] + signedIn
+        let defaultLogin = oauthAccount(at: globalConfigURL(in: defaultDir, isDefault: true))
+        let defaultAccount = ClaudeCodeAccount(
+            configDir: defaultDir, label: nil, email: defaultLogin?.emailAddress,
+            key: defaultLogin?.accountUuid.map(ProviderAccount.key)
+        )
+        let found = [(defaultAccount, defaultLogin?.accountUuid)] + signedIn
 
         var accounts: [ClaudeCodeAccount] = []
         var indexByUuid: [String: Int] = [:]

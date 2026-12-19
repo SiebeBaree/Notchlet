@@ -50,7 +50,8 @@ nonisolated struct ShareContent: Equatable, Sendable {
     static let tagline = "Your agent limits, in the notch."
 
     var providers: [Provider]
-    /// "Last 30 days · Nov 20 to Dec 19, 2026".
+    /// "Last 30 days · Nov 20 to Dec 19, 2026", then "3 Macs" when other
+    /// Macs count.
     var period: String
     /// Nil when the period has no usage, which also stops export.
     var headline: String?
@@ -70,19 +71,22 @@ nonisolated struct ShareContent: Equatable, Sendable {
         return true
     }
 
-    /// `planPrice` is what the person pays a month for these providers.
+    /// `planPrice` is what the person pays a month for these providers;
+    /// `macs` counts the Macs whose usage the ledger adds up.
     static func make(
         choices: ShareChoices,
         providers: [Provider],
         ledger: UsageLedger,
         coverageStart: DayKey?,
         planPrice: Double?,
+        macs: Int = 1,
         today: DayKey,
         calendar: Calendar
     ) -> ShareContent {
         let facts = Facts(choices: choices, ledger: ledger, coverageStart: coverageStart, planPrice: planPrice,
                           today: today, calendar: calendar)
         let period = periodLabel(choices.period, span: facts.selected, coverageStart: coverageStart, calendar: calendar)
+            + (macs > 1 ? " · \(macs) Macs" : "")
         let summary = facts.summary
         guard summary.tokens > 0 else {
             return ShareContent(providers: providers, period: period, headline: nil, caption: "", stats: [],
