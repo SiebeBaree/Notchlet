@@ -77,6 +77,16 @@ nonisolated enum HistoryCopy {
         (["Cost at API prices"] + caveats(unpricedModels: unpricedModels)).joined(separator: " · ")
     }
 
+    /// Why other Macs are missing from the sums.
+    static func macProblem(_ problem: MacFolder.Problem) -> String {
+        switch problem {
+        case .noICloudDrive: "Turn on iCloud Drive to count your other Macs"
+        case .denied: "Allow iCloud Drive for Notchlet in Privacy and Security, Files and Folders"
+        case .failed: "Could not reach iCloud Drive"
+        case let .outdated(name): "Update Notchlet to count \(name)"
+        }
+    }
+
     /// What could not be priced.
     static func caveats(unpricedModels: [String]) -> [String] {
         switch unpricedModels.count {

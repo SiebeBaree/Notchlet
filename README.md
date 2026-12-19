@@ -66,6 +66,8 @@ One gauge per limit, showing what is left. The tick on the track is where you wo
 
 Cost and tokens for today, the last 7 days and the last 30 days. A year of activity with each day's models on hover, or the last 30 days of cost per day. Every model with its input and output tokens. Filter by provider with the chips, or click a gauge in the usage view to jump straight to that provider.
 
+Turn on Count my other Macs in settings on each of your Macs and the view adds them all up through iCloud Drive. "3 Macs" under the models unfolds each Mac's share, and the PNG says "3 Macs" next to its dates.
+
 ### Share view
 
 <img src="docs/share.png" alt="The share window with a usage image and its options" width="640">
@@ -76,7 +78,7 @@ The share icon turns the historic view into a PNG. It leads with cost, tokens or
 
 <img src="docs/settings.png" alt="Settings inside the notch" width="442">
 
-Everything lives in the notch, there is no settings window. Providers and their logins, notifications, analytics, updates, the secret scanner, the agent line and how often to refresh.
+Everything lives in the notch, there is no settings window. Providers and their logins, notifications, analytics, updates, the secret scanner, the agent line, counting your other Macs and how often to refresh.
 
 ### Secret scanning
 
@@ -110,6 +112,8 @@ It goes away when you hover the notch, when you switch back to the terminal or e
 
 **History.** Each CLI already logs every request: Claude Code's transcripts, Codex's session rollouts, OpenCode's message database, Cursor's usage export and Antigravity's conversation transcripts. Notchlet rolls those into one row per day and model. JSONL logs are read in 256 KiB chunks and remembered by size and modification date, so a re-read only touches the appended bytes. Claude Code deletes transcripts after 30 days, so every finished day is sealed into Notchlet's own archive under Application Support and only today and yesterday are recomputed. Cost is what the same tokens would cost at API prices, from a bundled table; a model the table does not know is named, never priced at zero. Logs are read five seconds after launch, then hourly, on wake, and when the view opens onto data older than a minute.
 
+**Other Macs.** Limits already cover every Mac, since they come from the provider's server. History is read from this Mac's logs, so with Count my other Macs on, each Mac writes its daily rows to `iCloud Drive/Notchlet/<id>.json` at the end of the hourly history read and adds up the other Macs' files. A row is a day, a provider, a model, request and token counts and a cost, plus a hash of the signed-in account so another Mac files it under its own folder for that login. Prompts, paths, project names, emails and account ids never go in. Cursor stays out because its export already covers the whole account. A row that matches another Mac's to the token, as after Migration Assistant, counts once. iCloud Drive is only end-to-end encrypted with Advanced Data Protection on.
+
 **Share.** The PNG is the same SwiftUI view as the preview, rendered at 2x to 2400 by 1350 pixels. Nothing in it uses a blur or a material because there is no window behind an offscreen render, so every background is a plain gradient.
 
 **Secrets.** [betterleaks](https://github.com/betterleaks/betterleaks) ships inside the app, pinned by version and checksum. It runs at background priority with high confidence only, the first time after the Mac has been idle for two minutes and is cool, then hourly over the files that changed. A finding is stored as a hash of the secret plus its first six and last two characters, so a key pasted in forty chats is one finding and the secret itself is never written down. Placeholders, bare variable names and expired JWTs are dropped. The scanner never checks a key against anyone's API. Apple silicon only, since the binary is arm64.
@@ -118,7 +122,7 @@ It goes away when you hover the notch, when you switch back to the terminal or e
 
 **The line.** Notchlet writes a two-line shell script to `~/.notchlet/hook` and registers it in each CLI's own hook config: `~/.claude/settings.json` (and every other Claude account's), `~/.codex/hooks.json` (and every other Codex account's), `~/.cursor/hooks.json` and an OpenCode plugin file. The script pipes the hook payload into a Unix socket with `nc`. Notchlet works out which terminal or editor launched the agent from the bundle id macOS puts in every GUI-launched process's environment, and clears the line when that app comes to the front. Turning the setting off removes exactly those hook entries. The line is a stroked `CAShapeLayer` with a Core Animation fade, so the collapsed notch keeps its zero CPU.
 
-**Analytics and updates.** Anonymous PostHog events, a random id and things like "the notch was opened". The complete list of what leaves the machine is one file, [`AnalyticsEvent.swift`](Notchlet/Analytics/AnalyticsEvent.swift). Usage numbers, credentials and findings are never in it. One toggle turns it off, and builds from source send nothing. Updates come from Sparkle over a signed appcast on GitHub Pages.
+**Analytics and updates.** Anonymous PostHog events, a random id and things like "the notch was opened". The complete list of what goes to PostHog is one file, [`AnalyticsEvent.swift`](Notchlet/Analytics/AnalyticsEvent.swift). Usage numbers, credentials and findings are never in it. One toggle turns it off, and builds from source send nothing. Updates come from Sparkle over a signed appcast on GitHub Pages.
 
 ## License
 

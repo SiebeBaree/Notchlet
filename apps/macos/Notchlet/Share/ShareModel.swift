@@ -94,6 +94,7 @@ final class ShareModel {
             ledger: history.ledger(effectiveScope),
             coverageStart: history.coverageStart(effectiveScope),
             planPrice: planPrice,
+            macs: history.macs(effectiveScope, in: facts.span).count,
             today: history.today,
             calendar: history.calendar
         )

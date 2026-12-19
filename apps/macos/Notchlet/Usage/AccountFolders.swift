@@ -8,13 +8,22 @@ nonisolated struct ProviderAccount: Hashable, Sendable {
     /// "work" from `~/.claude-work`, else the part of the email before the @.
     let name: String
     let email: String?
+    /// Who is signed in, hashed so it can leave the Mac: other Macs file
+    /// this account's history under their own folder for the same login.
+    let key: String?
     let folder: URL
 
-    init(label: String?, email: String?, folder: URL) {
+    init(label: String?, email: String?, key: String?, folder: URL) {
         let local = email?.split(separator: "@").first.map(String.init)
         name = label ?? local ?? "Default"
         self.email = email
+        self.key = key
         self.folder = folder
+    }
+
+    /// Salted so the hash of an account id never matches one made elsewhere.
+    static func key(for identity: String) -> String {
+        AccountFolders.hashPrefix("notchlet-account:\(identity)")
     }
 
     /// "~/.codex-work", for settings and sign-in hints.
@@ -67,10 +76,10 @@ nonisolated enum AccountFolders {
         return "'" + url.path.replacingOccurrences(of: "'", with: #"'\''"#) + "'"
     }
 
-    /// The first eight hex digits of SHA-256 over the path in NFC, which is
+    /// The first eight hex digits of SHA-256 over the text in NFC, which is
     /// also how Claude Code names the keychain item of a `CLAUDE_CONFIG_DIR`.
-    static func hashPrefix(_ path: String) -> String {
-        let digest = SHA256.hash(data: Data(path.precomposedStringWithCanonicalMapping.utf8))
+    static func hashPrefix(_ text: String) -> String {
+        let digest = SHA256.hash(data: Data(text.precomposedStringWithCanonicalMapping.utf8))
         return String(digest.map { String(format: "%02x", $0) }.joined().prefix(8))
     }
 }

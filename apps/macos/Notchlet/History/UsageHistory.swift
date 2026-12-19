@@ -108,7 +108,8 @@ nonisolated struct UsageLedger: Sendable {
 
 /// Past usage per provider and the ingest cadence: shortly after launch,
 /// hourly so days seal on time, and when the pane opens onto data older
-/// than a minute. One source at a time.
+/// than a minute. One source at a time. With other Macs counted, each
+/// ingest ends by trading daily rows with them through iCloud Drive.
 @Observable
 final class UsageHistory {
     /// The raw value ("all" or the provider id) is what UserDefaults keeps.
@@ -149,9 +150,18 @@ final class UsageHistory {
         }
     }
 
+    /// One Mac's share of a range, for the historic view.
+    struct MacUsage: Identifiable {
+        let id: String
+        let name: String
+        let isThisMac: Bool
+        let summary: UsageLedger.Summary
+    }
+
     static let ingestInterval: TimeInterval = 3600
     static let staleAge: TimeInterval = 60
     static let launchDelay: TimeInterval = 5
+    static let countsOtherMacsDefaultsKey = "countsOtherMacs"
 
     let calendar: Calendar
     private let store: UsageStore
@@ -161,11 +171,45 @@ final class UsageHistory {
     private(set) var isIngesting = false
     private(set) var failedProviderIDs: Set<String> = []
     private(set) var nextRefreshAt = Date.now.addingTimeInterval(launchDelay)
+    private let macFolder: MacFolder
+    /// Each Mac's last file that read, so history never dips while iCloud
+    /// catches up.
+    private var macFiles: [String: MacFile] = [:]
+    private(set) var otherMacs: [OtherMac] = []
+    private(set) var macProblem: MacFolder.Problem?
+    /// As this Mac's file last named it.
+    private var thisMacName = "This Mac"
 
-    init(store: UsageStore, archives: HistoryArchiveStore = .default, calendar: Calendar = .localGregorian) {
+    init(
+        store: UsageStore,
+        archives: HistoryArchiveStore = .default,
+        macFolder: MacFolder = .iCloudDrive,
+        calendar: Calendar = .localGregorian
+    ) {
         self.store = store
         self.calendar = calendar
+        self.macFolder = macFolder
         ingestor = HistoryIngestor(archives: archives, calendar: calendar)
+    }
+
+    var countsOtherMacs: Bool {
+        UserDefaults.standard.bool(forKey: Self.countsOtherMacsDefaultsKey)
+    }
+
+    /// Turning it on trades files right away; macOS asks for iCloud Drive
+    /// access on the first write. Turning it off leaves this Mac's file for
+    /// the others, since that usage still happened.
+    func setCountsOtherMacs(_ enabled: Bool) {
+        UserDefaults.standard.set(enabled, forKey: Self.countsOtherMacsDefaultsKey)
+        Analytics.capture(.settingChanged(key: "count_other_macs", value: String(enabled)))
+        if enabled {
+            nextRefreshAt = .now
+            store.reschedule()
+        } else {
+            macFiles = [:]
+            otherMacs = []
+            macProblem = nil
+        }
     }
 
     var providersWithHistory: [any UsageProvider] {
@@ -224,7 +268,46 @@ final class UsageHistory {
                 failedProviderIDs.insert(provider.id)
             }
         }
+        if countsOtherMacs {
+            await tradeWithOtherMacs()
+        }
         lastIngestAt = .now
+    }
+
+    /// Account-wide sources stay out of the file, or every Mac would add
+    /// the same usage again.
+    private func tradeWithOtherMacs() async {
+        let providers = store.entries.map {
+            LocalProvider(id: $0.provider.id, kind: $0.provider.kind, account: $0.provider.account?.key)
+        }
+        let since = today.advanced(by: -OtherMacs.sharedDays, calendar: calendar)
+        let mine = providersWithHistory.filter { $0.history?.coversEveryMac == false }.flatMap { provider in
+            let rows = (histories[provider.id]?.rows ?? []).filter { $0.day >= since }
+            return providers.first { $0.id == provider.id }.map { OtherMacs.rows(rows, of: $0) } ?? []
+        }
+        thisMacName = ThisMac.name
+        let result: Result<MacFolder.Exchange, MacFolder.Problem>
+        do {
+            result = try await .success(macFolder.exchange(MacFile(mac: ThisMac.id, name: thisMacName, rows: mine)))
+        } catch {
+            result = .failure(error)
+        }
+        // Turned off while the files were in flight.
+        guard countsOtherMacs else { return }
+        switch result {
+        case let .success(exchange):
+            macFiles = macFiles.filter { exchange.macs.contains($0.key) }
+            for file in exchange.files {
+                macFiles[file.mac] = file
+            }
+            macProblem = exchange.outdated.first.map(MacFolder.Problem.outdated)
+        case let .failure(problem):
+            macProblem = problem
+        }
+        let merged = OtherMacs.merge(Array(macFiles.values), mine: mine, providers: providers)
+        if merged != otherMacs {
+            otherMacs = merged
+        }
     }
 
     var today: DayKey { DayKey(.now, calendar: calendar) }
@@ -237,7 +320,28 @@ final class UsageHistory {
     }
 
     func ledger(_ scope: Scope) -> UsageLedger {
-        UsageLedger(rows: providerIDs(in: scope).flatMap { histories[$0]?.rows ?? [] })
+        let ids = providerIDs(in: scope)
+        return UsageLedger(rows: ids.flatMap { histories[$0]?.rows ?? [] } + otherMacs.flatMap { mac in
+            mac.rows.filter { ids.contains($0.providerID) }
+        })
+    }
+
+    /// Every Mac with usage in the span, this one first. Empty unless other
+    /// Macs count.
+    func macs(_ scope: Scope, in span: ClosedRange<DayKey>) -> [MacUsage] {
+        guard !otherMacs.isEmpty else { return [] }
+        let ids = providerIDs(in: scope)
+        let here = MacUsage(
+            id: ThisMac.id, name: thisMacName, isThisMac: true,
+            summary: UsageLedger(rows: ids.flatMap { histories[$0]?.rows ?? [] }).summary(span)
+        )
+        let others = otherMacs.map { mac in
+            MacUsage(
+                id: mac.mac, name: mac.name, isThisMac: false,
+                summary: UsageLedger(rows: mac.rows.filter { ids.contains($0.providerID) }).summary(span)
+            )
+        }
+        return ([here] + others).filter { $0.summary.tokens > 0 }
     }
 
     func summary(_ range: Range, scope: Scope) -> UsageLedger.Summary {

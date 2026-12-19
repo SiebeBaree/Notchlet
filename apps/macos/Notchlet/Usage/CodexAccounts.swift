@@ -10,15 +10,18 @@ nonisolated struct CodexAccount: Hashable, Sendable {
     let label: String?
     /// From the ID token Codex saved at sign-in.
     var email: String?
+    /// `ProviderAccount.key` of the signed-in account.
+    var key: String?
     /// The thread folders this account reads: its own, unless another
     /// account already reads them through a link, plus those of folders
     /// signed in to the same account.
     var threadRoots: [URL]
 
-    init(home: URL, label: String?, email: String? = nil) {
+    init(home: URL, label: String?, email: String? = nil, key: String? = nil) {
         self.home = home
         self.label = label
         self.email = email
+        self.key = key
         threadRoots = CodexAccounts.threadRoots(in: home)
     }
 
@@ -38,7 +41,7 @@ nonisolated struct CodexAccount: Hashable, Sendable {
 
     var name: String { label.map { "Codex \($0)" } ?? "Codex" }
 
-    var account: ProviderAccount { ProviderAccount(label: label, email: email, folder: home) }
+    var account: ProviderAccount { ProviderAccount(label: label, email: email, key: key, folder: home) }
 
     var shellPath: String { AccountFolders.shellPath(home) }
 
@@ -80,18 +83,20 @@ enum CodexAccounts {
         let others = homes(home: home).compactMap { folder -> (CodexAccount, String?)? in
             let label = AccountFolders.label(forFolder: folder.lastPathComponent, dropping: "codex")
             if let login = login(at: folder.appending(path: "auth.json")) {
-                return (CodexAccount(home: folder, label: label, email: login.email), login.identity)
+                return (CodexAccount(home: folder, label: label, email: login.email,
+                                     key: ProviderAccount.key(for: login.identity)), login.identity)
             }
             let account = CodexAccount(home: folder, label: label)
             return account.keepsLoginInKeychain ? (account, nil) : nil
         }
         .sorted { ($0.0.label ?? "", $0.0.home.path) < ($1.0.label ?? "", $1.0.home.path) }
         let defaultHome = home.appending(path: ".codex")
-        // Only worth reading beside another account, where it names the
-        // default one.
-        let defaultLogin = others.isEmpty ? nil : login(at: defaultHome.appending(path: "auth.json"))
-        let found = [(CodexAccount(home: defaultHome, label: nil, email: defaultLogin?.email), defaultLogin?.identity)]
-            + others
+        let defaultLogin = login(at: defaultHome.appending(path: "auth.json"))
+        let defaultAccount = CodexAccount(
+            home: defaultHome, label: nil, email: defaultLogin?.email,
+            key: defaultLogin.map { ProviderAccount.key(for: $0.identity) }
+        )
+        let found = [(defaultAccount, defaultLogin?.identity)] + others
 
         var accounts: [CodexAccount] = []
         var indexByIdentity: [String: Int] = [:]

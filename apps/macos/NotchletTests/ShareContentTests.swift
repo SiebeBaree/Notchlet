@@ -40,11 +40,11 @@ struct ShareContentTests {
     ])
 
     private func make(_ choices: ShareChoices, providers: [ShareContent.Provider] = [claude],
-                      coverageStart: DayKey? = nil, planPrice: Double? = nil) -> ShareContent
+                      coverageStart: DayKey? = nil, planPrice: Double? = nil, macs: Int = 1) -> ShareContent
     {
         ShareContent.make(
             choices: choices, providers: providers, ledger: ledger,
-            coverageStart: coverageStart, planPrice: planPrice, today: today, calendar: calendar
+            coverageStart: coverageStart, planPrice: planPrice, macs: macs, today: today, calendar: calendar
         )
     }
 
@@ -105,6 +105,9 @@ struct ShareContentTests {
         #expect(make(ShareChoices(period: .week, lead: .plan), planPrice: 20).headline == "$117.52")
         let both = make(ShareChoices(period: .month, lead: .plan), providers: [Self.claude, Self.codex], planPrice: 220)
         #expect(both.caption == "Claude Code and Codex at API prices, on $220 of plans")
+        let everyMac = make(ShareChoices(period: .month, lead: .plan), providers: [Self.claude, Self.codex],
+                            planPrice: 220, macs: 3)
+        #expect(everyMac.period == "Last 30 days · Aug 5 to Sep 3, 2026 · 3 Macs")
     }
 
     @Test func todayListsItsModelsInsteadOfAChart() {

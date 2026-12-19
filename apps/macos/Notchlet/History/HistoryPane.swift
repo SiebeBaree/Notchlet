@@ -2,7 +2,7 @@ import SwiftUI
 
 /// How much was used rather than how much is left: scope chips, a tile per
 /// range, the activity or spend graph, then the models of the selected
-/// range.
+/// range and, with other Macs counted, each Mac's share of it.
 struct HistoryPane: View {
     enum Graph: String {
         case activity
@@ -15,6 +15,7 @@ struct HistoryPane: View {
     @AppStorage("historyGraph") private var graph: Graph = .activity
     @State private var range: UsageHistory.Range = .month
     @State private var showsAllModels = false
+    @State private var showsMacs = false
 
     var body: some View {
         let providers = history.providersWithHistory
@@ -28,7 +29,9 @@ struct HistoryPane: View {
                 .mapValues(\.summary.tokens),
             coverageStart: coverageStart
         )
-        let selected = ledger.summary(range.span(endingOn: today, calendar: calendar))
+        let span = range.span(endingOn: today, calendar: calendar)
+        let selected = ledger.summary(span)
+        let macs = history.macs(scope, in: span)
 
         VStack(alignment: .leading, spacing: 12) {
             if providers.count > 1 {
@@ -55,7 +58,19 @@ struct HistoryPane: View {
                 providers: providers,
                 showsAll: $showsAllModels
             )
-            footer(unpricedModels: selected.unpricedModels, providers: providers)
+            if showsMacs, !macs.isEmpty {
+                MacTable(macs: macs, total: selected)
+            }
+            HStack(spacing: 6) {
+                if macs.contains(where: { !$0.isThisMac }) {
+                    HoverTextButton(macs.count == 1 ? "1 Mac" : "\(macs.count) Macs", isActive: showsMacs) {
+                        withAnimation(.spring(duration: 0.25, bounce: 0.1)) {
+                            showsMacs.toggle()
+                        }
+                    }
+                }
+                footer(unpricedModels: selected.unpricedModels, providers: providers)
+            }
         }
     }
 
@@ -110,12 +125,15 @@ struct HistoryPane: View {
             "Could not load \(UsageCopy.list(failed.map(\.name))) history"
         } else if history.lastIngestAt == nil {
             "Reading logs"
+        } else if let problem = history.macProblem {
+            HistoryCopy.macProblem(problem)
         } else {
             HistoryCopy.footer(unpricedModels: unpricedModels)
         }
+        let isProblem = !failed.isEmpty || (history.lastIngestAt != nil && history.macProblem != nil)
         return Text(text)
             .font(.system(size: 10))
-            .foregroundStyle(failed.isEmpty ? .white.opacity(0.4) : NotchPalette.amber)
+            .foregroundStyle(isProblem ? NotchPalette.amber : .white.opacity(0.4))
             .lineLimit(1)
     }
 }
@@ -234,5 +252,40 @@ private struct ModelTable: View {
             output
                 .frame(width: Self.numberWidth, alignment: .trailing)
         }
+    }
+}
+
+/// Each Mac's part of the selected range, by cost when every Mac has one.
+private struct MacTable: View {
+    let macs: [UsageHistory.MacUsage]
+    let total: UsageLedger.Summary
+
+    private static let numberWidth: CGFloat = 60
+
+    var body: some View {
+        let byCost = total.cost != nil && macs.allSatisfy { $0.summary.cost != nil }
+        VStack(alignment: .leading, spacing: 3) {
+            ForEach(macs) { mac in
+                let share = byCost
+                    ? (mac.summary.cost ?? 0) / max(total.cost ?? 0, 0.000_001)
+                    : Double(mac.summary.tokens) / Double(max(total.tokens, 1))
+                HStack(spacing: 8) {
+                    (Text(mac.name).foregroundStyle(.white)
+                        + Text(mac.isThisMac ? "  this Mac" : "").foregroundStyle(.white.opacity(0.4))
+                        .font(.system(size: 10)))
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    Text("\(Int((share * 100).rounded()))%")
+                        .foregroundStyle(.white.opacity(0.55))
+                        .frame(width: Self.numberWidth, alignment: .trailing)
+                    Text(byCost ? HistoryCopy.cost(mac.summary.cost ?? 0) : HistoryCopy.tokens(mac.summary.tokens))
+                        .foregroundStyle(.white.opacity(0.85))
+                        .frame(width: Self.numberWidth, alignment: .trailing)
+                }
+                .font(.system(size: 11))
+            }
+        }
+        .monospacedDigit()
     }
 }
