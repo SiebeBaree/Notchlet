@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.8.5
+
 - Add Gemini Helium pricing.
 
 ## 0.8.4
