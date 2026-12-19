@@ -2,15 +2,15 @@ import AppKit
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// `ImageRenderer` at 2x, so a card is 2400 by 1350 pixels.
+/// `ImageRenderer` at 2x, so the image is 2400 by 1350 pixels.
 enum ShareRenderer {
     static let scale: CGFloat = 2
 
     /// Drawn into an 8-bit RGB bitmap of our own: `cgImage` hands back 16
     /// bits per channel with alpha, which made a 10 MB PNG that took a
     /// second to encode.
-    static func image(card: ShareCard, theme: ShareTheme, calendar: Calendar) -> CGImage? {
-        let renderer = ImageRenderer(content: ShareCardView(card: card, theme: theme, calendar: calendar))
+    static func image(_ view: ShareImage) -> CGImage? {
+        let renderer = ImageRenderer(content: view)
         renderer.isOpaque = true
         var image: CGImage?
         renderer.render(rasterizationScale: scale) { size, draw in
@@ -28,10 +28,6 @@ enum ShareRenderer {
             image = context.makeImage()
         }
         return image
-    }
-
-    static func png(card: ShareCard, theme: ShareTheme, calendar: Calendar) -> Data? {
-        image(card: card, theme: theme, calendar: calendar).flatMap(png)
     }
 
     static func png(_ image: CGImage) -> Data? {

@@ -96,6 +96,43 @@ nonisolated enum ModelPrices {
         return name
     }
 
+    /// The name people say: "claude-opus-5-5" is "Opus 5.5", "gpt-6.2-sol"
+    /// is "GPT-6.2 Sol", "gemini-4-hydrogen-high" is "Gemini 4 Hydrogen".
+    /// Anthropic's models drop the vendor, as Anthropic writes them.
+    static func displayName(_ model: String) -> String {
+        var parts = normalize(model).split(separator: "-").map(String.init)
+        if parts.count > 1, parts[0] == "claude" {
+            parts.removeFirst()
+        }
+        // "opus-5-5" carries its version as separate numbers.
+        var words: [String] = []
+        for part in parts {
+            if let last = words.last, isNumber(part), isNumber(last) {
+                words[words.count - 1] += "." + part
+            } else {
+                words.append(part)
+            }
+        }
+        var name = ""
+        for (index, word) in words.enumerated() {
+            let shown = acronyms.contains(word) ? word.uppercased()
+                : word.first?.isNumber == true ? word : word.prefix(1).uppercased() + word.dropFirst()
+            if index == 0 {
+                name = shown
+            } else {
+                // "GPT-6.2", the way OpenAI and Zhipu write theirs.
+                name += acronyms.contains(words[index - 1]) && isNumber(word) ? "-" + shown : " " + shown
+            }
+        }
+        return name
+    }
+
+    private static let acronyms: Set<String> = ["gpt", "glm", "oss"]
+
+    private static func isNumber(_ word: String) -> Bool {
+        !word.isEmpty && word.allSatisfy { $0.isNumber || $0 == "." }
+    }
+
     static let table: [String: ModelPrice] = [
         // Anthropic. Opus 4 and 4.1 were the last at the old rate.
         "claude-opus-4": .anthropic(input: 15, output: 75),

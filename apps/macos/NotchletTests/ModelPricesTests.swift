@@ -14,6 +14,18 @@ struct ModelPricesTests {
         #expect(ModelPrices.normalize("gemini-3.5-flash-lite") == "gemini-3.5-flash-lite")
     }
 
+    @Test func displayNamesReadTheWayPeopleSayThem() {
+        #expect(ModelPrices.displayName("claude-opus-5-5") == "Opus 5.5")
+        #expect(ModelPrices.displayName("claude-sonnet-4-5-20250929[1m]") == "Sonnet 4.5")
+        #expect(ModelPrices.displayName("claude-fable-5-2-fast") == "Fable 5.2 Fast")
+        #expect(ModelPrices.displayName("gpt-6.2-sol") == "GPT-6.2 Sol")
+        #expect(ModelPrices.displayName("gpt-5.6-luna-fast") == "GPT-5.6 Luna Fast")
+        #expect(ModelPrices.displayName("gemini-4-hydrogen-high") == "Gemini 4 Hydrogen")
+        #expect(ModelPrices.displayName("gemini-3.5-flash-lite") == "Gemini 3.5 Flash Lite")
+        #expect(ModelPrices.displayName("glm-5.4") == "GLM-5.4")
+        #expect(ModelPrices.displayName("composer-2.5") == "Composer 2.5")
+    }
+
     @Test func anthropicRatesFollowTheCacheMultipliers() throws {
         let price = try #require(ModelPrices.price(for: "claude-opus-5"))
         #expect(price.input == 5)

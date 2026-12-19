@@ -4,6 +4,10 @@
 
 - Add Antigravity. Its limits come from the `agy` CLI and its history from
   the editor's and the CLI's conversation transcripts.
+- Rebuild the share view. The image comes as the notch or a poster in three
+  colors, can lead with your API cost as a multiple of your plan and shows
+  bars or a calendar. The options sit in one even column, choices that cannot
+  apply are hidden, and the image can be shared or dragged out.
 
 ## 0.8.5
 
