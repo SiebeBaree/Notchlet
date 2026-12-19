@@ -2,12 +2,16 @@ import AppKit
 import SwiftUI
 
 /// One window, reused across opens.
-final class ShareEditorWindowController: NSWindowController {
-    static let windowSize = CGSize(width: 980, height: 640)
+final class ShareWindowController: NSWindowController {
+    /// Wide enough that the image previews at three quarters of its size.
+    static let contentSize = CGSize(
+        width: 1250,
+        height: (ShareImage.size.height * 0.75 + 2 * ShareView.stagePadding).rounded(.up)
+    )
 
     private let history: UsageHistory
     private let store: UsageStore
-    private var model: ShareEditorModel?
+    private var model: ShareModel?
 
     init(history: UsageHistory, store: UsageStore) {
         self.history = history
@@ -28,10 +32,10 @@ final class ShareEditorWindowController: NSWindowController {
             window.makeKeyAndOrderFront(nil)
             return
         }
-        let model = ShareEditorModel(history: history, store: store, scope: scope)
+        let model = ShareModel(history: history, store: store, scope: scope)
         self.model = model
-        let window = ShareEditorWindow(
-            contentRect: CGRect(origin: .zero, size: Self.windowSize),
+        let window = ShareWindow(
+            contentRect: CGRect(origin: .zero, size: Self.contentSize),
             styleMask: [.titled, .closable],
             backing: .buffered,
             defer: false
@@ -39,14 +43,14 @@ final class ShareEditorWindowController: NSWindowController {
         window.title = "Share usage"
         window.titlebarAppearsTransparent = true
         window.appearance = NSAppearance(named: .darkAqua)
-        window.backgroundColor = NSColor(white: 0.11, alpha: 1)
+        window.backgroundColor = NSColor(white: 0.12, alpha: 1)
         window.isReleasedWhenClosed = false
         window.onCopy = { [weak model] in model?.copy() }
         window.onSave = { [weak model, weak window] in
             guard let window else { return }
             model?.save(from: window)
         }
-        let hosting = NSHostingView(rootView: ShareEditorView(model: model))
+        let hosting = NSHostingView(rootView: ShareView(model: model))
         hosting.sizingOptions = []
         window.contentView = hosting
         self.window = window
@@ -60,15 +64,16 @@ final class ShareEditorWindowController: NSWindowController {
         guard let screen = NSScreen.screens.first(where: { $0.safeAreaInsets.top > 0 }) ?? NSScreen.main
         else { return }
         let frame = screen.visibleFrame
+        let size = window.frame.size
         window.setFrameOrigin(CGPoint(
-            x: (frame.midX - Self.windowSize.width / 2).rounded(),
-            y: (frame.midY - Self.windowSize.height / 2).rounded()
+            x: (frame.midX - size.width / 2).rounded(),
+            y: (frame.midY - size.height / 2).rounded()
         ))
     }
 }
 
 /// The app has no main menu to route key equivalents.
-private final class ShareEditorWindow: NSWindow {
+private final class ShareWindow: NSWindow {
     var onCopy: (() -> Void)?
     var onSave: (() -> Void)?
 

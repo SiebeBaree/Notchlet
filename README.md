@@ -70,7 +70,7 @@ Cost and tokens for today, the last 7 days and the last 30 days. A year of activ
 
 <img src="docs/share.png" alt="The share window with a usage image and its options" width="640">
 
-The share icon turns the historic view into a PNG. Pick the period, whether it leads with cost or tokens, the activity grid or the spend line, the models, and one of three looks. Copy it or save it.
+The share icon turns the historic view into a PNG. It leads with cost, tokens or your API cost as a multiple of your plan, over today, a week, a month or a year. Add bars or a calendar and the top models, then pick the notch look or the poster in one of three colors. Copy it, save it, share it or drag it out of the window.
 
 ### Settings
 
@@ -110,7 +110,7 @@ It goes away when you hover the notch, when you switch back to the terminal or e
 
 **History.** Each CLI already logs every request: Claude Code's transcripts, Codex's session rollouts, OpenCode's message database, Cursor's usage export and Antigravity's conversation transcripts. Notchlet rolls those into one row per day and model. JSONL logs are read in 256 KiB chunks and remembered by size and modification date, so a re-read only touches the appended bytes. Claude Code deletes transcripts after 30 days, so every finished day is sealed into Notchlet's own archive under Application Support and only today and yesterday are recomputed. Cost is what the same tokens would cost at API prices, from a bundled table; a model the table does not know is named, never priced at zero. Logs are read five seconds after launch, then hourly, on wake, and when the view opens onto data older than a minute.
 
-**Share.** The PNG is the same SwiftUI view as the preview, rendered at 2x to 2400 by 1350 pixels. Nothing in it uses a blur or a material because there is no window behind an offscreen render, so the glass is painted from gradients.
+**Share.** The PNG is the same SwiftUI view as the preview, rendered at 2x to 2400 by 1350 pixels. Nothing in it uses a blur or a material because there is no window behind an offscreen render, so every background is a plain gradient.
 
 **Secrets.** [betterleaks](https://github.com/betterleaks/betterleaks) ships inside the app, pinned by version and checksum. It runs at background priority with high confidence only, the first time after the Mac has been idle for two minutes and is cool, then hourly over the files that changed. A finding is stored as a hash of the secret plus its first six and last two characters, so a key pasted in forty chats is one finding and the secret itself is never written down. Placeholders, bare variable names and expired JWTs are dropped. The scanner never checks a key against anyone's API. Apple silicon only, since the binary is arm64.
 

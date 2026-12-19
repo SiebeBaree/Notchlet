@@ -129,7 +129,7 @@ final class UsageHistory {
     }
 
     /// The pane shows the first three; the year exists for the share card.
-    nonisolated enum Range: String, CaseIterable, Sendable {
+    nonisolated enum Range: String, CaseIterable, Codable, Sendable {
         case today
         case week
         case month

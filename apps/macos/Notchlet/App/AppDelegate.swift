@@ -11,7 +11,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let alerts: UsageAlerts
         let waits: AgentWaits
         let updater: UpdateController
-        let shareController: ShareEditorWindowController
+        let shareController: ShareWindowController
         let notchController: NotchWindowController
     }
 
@@ -99,7 +99,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         store.snapshotObserver = { [alerts] providerID, previous, current in
             alerts.snapshotDidChange(providerID: providerID, previous: previous, current: current)
         }
-        let shareController = ShareEditorWindowController(history: history, store: store)
+        let shareController = ShareWindowController(history: history, store: store)
         let notchController = NotchWindowController(
             store: store, history: history, updater: updater, scanner: scanner, alerts: alerts, waits: waits
         ) { scope in
