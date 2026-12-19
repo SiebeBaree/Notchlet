@@ -32,6 +32,11 @@ struct ReleaseNotesPane: View {
                         .font(.system(size: 12))
                     }
                 }
+                if notes.moreCount > 0 {
+                    HoverTextButton("\(notes.moreCount) more in the changelog") {
+                        NSWorkspace.shared.open(ReleaseNotes.changelogURL)
+                    }
+                }
             }
             .transition(.opacity)
         }

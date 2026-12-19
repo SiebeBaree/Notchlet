@@ -5,11 +5,14 @@ import Foundation
 /// share one text. Each entry shows as its first sentence.
 nonisolated struct ReleaseNotes: Equatable, Sendable {
     static let seenVersionDefaultsKey = "releaseNotesSeenVersion"
-    /// The newest ones, so a long gap between updates still fits the notch.
+    /// The newest ones, so a long gap between updates still fits the notch;
+    /// the rest are a link away.
     static let maxHeadlines = 8
+    static let changelogURL = URL(string: "https://github.com/SiebeBaree/Notchlet/blob/main/CHANGELOG.md")!
 
     let version: String
     let headlines: [String]
+    let moreCount: Int
 
     /// Nil when no release after `seen`, up to `version`, has entries.
     init?(changelog: String, after seen: String, through version: String) {
@@ -31,6 +34,7 @@ nonisolated struct ReleaseNotes: Equatable, Sendable {
         guard !entries.isEmpty else { return nil }
         self.version = version
         headlines = entries.prefix(Self.maxHeadlines).map(Self.firstSentence)
+        moreCount = entries.count - headlines.count
     }
 
     private static func firstSentence(_ entry: String) -> String {
