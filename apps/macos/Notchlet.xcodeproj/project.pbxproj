@@ -11,6 +11,7 @@
 		AA0000000000000000000101 /* Sparkle in Frameworks */ = {isa = PBXBuildFile; productRef = AA0000000000000000000103 /* Sparkle */; };
 		AA0000000000000000000104 /* betterleaks in Embed Helpers */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000023 /* betterleaks */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
 		AA0000000000000000000105 /* betterleaks-LICENSE in Resources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000024 /* betterleaks-LICENSE */; };
+		AA0000000000000000000106 /* CHANGELOG.md in Resources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000025 /* CHANGELOG.md */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -43,6 +44,7 @@
 		AA0000000000000000000022 /* Base.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = Base.xcconfig; path = Config/Base.xcconfig; sourceTree = SOURCE_ROOT; };
 		AA0000000000000000000023 /* betterleaks */ = {isa = PBXFileReference; lastKnownFileType = "compiled.mach-o.executable"; name = betterleaks; path = Vendor/betterleaks/betterleaks; sourceTree = SOURCE_ROOT; };
 		AA0000000000000000000024 /* betterleaks-LICENSE */ = {isa = PBXFileReference; lastKnownFileType = text; name = "betterleaks-LICENSE"; path = "Vendor/betterleaks/betterleaks-LICENSE"; sourceTree = SOURCE_ROOT; };
+		AA0000000000000000000025 /* CHANGELOG.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; name = CHANGELOG.md; path = ../../CHANGELOG.md; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -98,6 +100,7 @@
 				AA0000000000000000000031 /* NotchletTests */,
 				AA0000000000000000000022 /* Base.xcconfig */,
 				AA0000000000000000000052 /* Vendor */,
+				AA0000000000000000000025 /* CHANGELOG.md */,
 				AA0000000000000000000051 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -220,6 +223,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				AA0000000000000000000105 /* betterleaks-LICENSE in Resources */,
+				AA0000000000000000000106 /* CHANGELOG.md in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

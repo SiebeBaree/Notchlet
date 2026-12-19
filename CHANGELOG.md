@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+## 0.9.1
+
+- Show what's new after an update. The notch opens once with the first line
+  of every change since the version you had, and Got it closes it.
+- Bring back the historic view's earlier months. Since 0.9.0, a provider used
+  for the first time, such as Antigravity, hid every day before its first one
+  under All and in the image. Nothing was deleted.
+
 ## 0.9.0
 
 - Add Antigravity. Its limits come from the `agy` CLI and its history from

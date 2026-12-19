@@ -11,6 +11,7 @@ struct NotchView: View {
         case history
         case secrets
         case alerts
+        case releaseNotes
         case settings
     }
 
@@ -46,13 +47,17 @@ struct NotchView: View {
     }
 
     /// The notification the notch holds open until it is dealt with: a
-    /// usage alert first, then leaked secrets.
+    /// usage alert first, then leaked secrets, then what a new version
+    /// changed.
     private var notificationPane: Pane? {
         if alerts.current != nil {
             return .alerts
         }
         if !scanner.pending.isEmpty {
             return .secrets
+        }
+        if updater.releaseNotes != nil {
+            return .releaseNotes
         }
         return nil
     }
@@ -94,7 +99,7 @@ struct NotchView: View {
             }
         }
         .onChange(of: notificationPane, initial: true) { _, target in
-            let onNotification = pane == .alerts || pane == .secrets
+            let onNotification = pane == .alerts || pane == .secrets || pane == .releaseNotes
             if let target {
                 // Someone reading another pane is not interrupted; they see
                 // it when they leave.
@@ -245,6 +250,8 @@ struct NotchView: View {
                 SecretsPane(scanner: scanner)
             case .alerts:
                 AlertsPane(alerts: alerts, store: store)
+            case .releaseNotes:
+                ReleaseNotesPane(updater: updater)
             case .history:
                 HistoryPane(history: history, scope: Binding(get: { resolvedScope }, set: { historyScope = $0 }))
             case .usage:
@@ -372,7 +379,7 @@ struct NotchView: View {
         case .history:
             history.ingestIfStale()
             Analytics.capture(.historyOpened(scope: resolvedScope.rawValue))
-        case .usage, .secrets, .alerts:
+        case .usage, .secrets, .alerts, .releaseNotes:
             break
         }
     }

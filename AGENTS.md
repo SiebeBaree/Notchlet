@@ -57,7 +57,7 @@ Siebe's words, which are the words for user-facing text, plans and PR descriptio
 
 Tagging releases the macOS app. CI archives, signs, notarizes, publishes the GitHub release with the DMG and deploys the Sparkle appcast. Nothing is built on a laptop.
 
-1. Move the `Unreleased` entries in `CHANGELOG.md` under the new version and make sure everything shipped is in them.
+1. Move the `Unreleased` entries in `CHANGELOG.md` under the new version and make sure everything shipped is in them. After an update the notch shows the first sentence of each entry, so keep that sentence a short headline.
 2. Merge to `main` and wait for CI to be green.
 3. Tag from `main`:
 
