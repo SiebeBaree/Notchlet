@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add Gemini Helium pricing.
+
 ## 0.8.4
 
 - Price DeepSeek V4.1 Flash, including Fast, and Muse Ember 1.1 when OpenCode
