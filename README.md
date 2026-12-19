@@ -5,7 +5,7 @@
 <h1>Notchlet</h1>
 
 <p><b>Your agent limits, in the notch.</b><br>
-Hover the notch to see how much of your Claude Code, Codex, Cursor and OpenCode limits is left, and what you used and spent over the past year. It also tells you when a limit passes a mark you set, when an agent is waiting on you, and when a key leaked into a chat.</p>
+Hover the notch to see how much of your Claude Code, Codex, Cursor, OpenCode and Antigravity limits is left, and what you used and spent over the past year. It also tells you when a limit passes a mark you set, when an agent is waiting on you, and when a key leaked into a chat.</p>
 
 <p>
 <a href="https://github.com/SiebeBaree/Notchlet/actions/workflows/ci.yml"><img src="https://github.com/SiebeBaree/Notchlet/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
@@ -44,6 +44,7 @@ Notchlet reads the limits from the same endpoints the CLIs read them from, with 
 | Codex | Its `auth.json` | Whatever your ChatGPT plan gets |
 | Cursor | Cursor.app's own state, or a session token you paste | Monthly, plus the Cursor models and other models pools |
 | OpenCode | The key `/connect` saved, or a key you paste | OpenCode Go: 5h, weekly, monthly |
+| Antigravity | The `agy` CLI's own login | Weekly per model group, 5h where your tier has one |
 
 Pick the login per provider in its settings page. Anything you paste goes into Notchlet's own keychain item.
 
@@ -101,13 +102,13 @@ It goes away when you hover the notch, when you switch back to the terminal or e
 
 **The notch.** Notchlet is an AppKit agent app with one borderless panel over the notch and no dock icon. Collapsed, that panel is sized to the notch itself, so moving the mouse anywhere else never reaches the app and costs nothing. Hovering grows the window and the SwiftUI card animates out of the notch shape.
 
-**Limits.** Every provider is one file that names its endpoint, its login options and how to map the response into limits. Claude Code's limits come from the endpoint behind `/usage`, Codex's from the one behind `/status`, Cursor's from the endpoint its dashboard uses, OpenCode's from the OpenCode Go usage endpoint. The store polls every 10 minutes while the notch is closed (3 to 30 in settings) and every 60 seconds while it is open, with 30 seconds between attempts and exponential backoff on a 429.
+**Limits.** Every provider is one file that names its endpoint, its login options and how to map the response into limits. Claude Code's limits come from the endpoint behind `/usage`, Codex's from the one behind `/status`, Cursor's from the endpoint its dashboard uses, OpenCode's from the OpenCode Go usage endpoint. Antigravity's come from `agy usage --json`, because Google's terms forbid other apps from using Antigravity's login. agy is a 300 MB binary, so Notchlet runs it at most every 10 minutes and passes `--log-file /dev/null`, since agy otherwise writes a log per run and never deletes it. The store polls every 10 minutes while the notch is closed (3 to 30 in settings) and every 60 seconds while it is open, with 30 seconds between attempts and exponential backoff on a 429.
 
 **Logins.** Keychain items are read by spawning `/usr/bin/security`, the same tool the CLIs wrote them with, so macOS never asks for your keychain password. Cursor's token is read from its `state.vscdb` with `sqlite3` in read-only mode. The one token Notchlet ever refreshes is Claude Code's, and only after it expired: it takes Claude Code's own lock files, re-reads, refreshes and writes back exactly as Claude Code does, so a running Claude Code is never signed out. A second Claude account's keychain item is named after a hash of its config folder, as Claude Code names it, and its token is refreshed under that folder's locks.
 
 **Pace.** The verdict is the average burn since the limit's window started, the same model CodexBar uses. No verdict is given until 8% of the window has passed, so a burst right after a reset does not read as "empty in minutes". Nothing is stored between refreshes.
 
-**History.** Each CLI already logs every request: Claude Code's transcripts, Codex's session rollouts, OpenCode's message database and Cursor's usage export. Notchlet rolls those into one row per day and model. JSONL logs are read in 256 KiB chunks and remembered by size and modification date, so a re-read only touches the appended bytes. Claude Code deletes transcripts after 30 days, so every finished day is sealed into Notchlet's own archive under Application Support and only today and yesterday are recomputed. Cost is what the same tokens would cost at API prices, from a bundled table; a model the table does not know is named, never priced at zero. Logs are read five seconds after launch, then hourly, on wake, and when the view opens onto data older than a minute.
+**History.** Each CLI already logs every request: Claude Code's transcripts, Codex's session rollouts, OpenCode's message database, Cursor's usage export and Antigravity's conversation transcripts. Notchlet rolls those into one row per day and model. JSONL logs are read in 256 KiB chunks and remembered by size and modification date, so a re-read only touches the appended bytes. Claude Code deletes transcripts after 30 days, so every finished day is sealed into Notchlet's own archive under Application Support and only today and yesterday are recomputed. Cost is what the same tokens would cost at API prices, from a bundled table; a model the table does not know is named, never priced at zero. Logs are read five seconds after launch, then hourly, on wake, and when the view opens onto data older than a minute.
 
 **Share.** The PNG is the same SwiftUI view as the preview, rendered at 2x to 2400 by 1350 pixels. Nothing in it uses a blur or a material because there is no window behind an offscreen render, so the glass is painted from gradients.
 

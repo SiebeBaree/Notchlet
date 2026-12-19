@@ -10,6 +10,8 @@ struct ModelPricesTests {
         #expect(ModelPrices.normalize("Claude-Haiku-4-5-20251001") == "claude-haiku-4-5")
         #expect(ModelPrices.normalize("claude-opus-4-5@20251101") == "claude-opus-4-5")
         #expect(ModelPrices.normalize("gpt-5.6-sol") == "gpt-5.6-sol")
+        #expect(ModelPrices.normalize("gemini-4-hydrogen-high") == "gemini-4-hydrogen")
+        #expect(ModelPrices.normalize("gemini-3.5-flash-lite") == "gemini-3.5-flash-lite")
     }
 
     @Test func anthropicRatesFollowTheCacheMultipliers() throws {

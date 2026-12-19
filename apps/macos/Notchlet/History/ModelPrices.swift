@@ -89,6 +89,10 @@ nonisolated enum ModelPrices {
         }
         name = name.replacingOccurrences(of: "[1m]", with: "")
         name = name.replacingOccurrences(of: #"[-@](\d{8}|\d{4}-\d{2}-\d{2})$"#, with: "", options: .regularExpression)
+        // Antigravity names the thinking level, which bills at the same rate.
+        name = name.replacingOccurrences(
+            of: #"^(gemini-.+)-(minimal|low|medium|high)$"#, with: "$1", options: .regularExpression
+        )
         return name
     }
 
