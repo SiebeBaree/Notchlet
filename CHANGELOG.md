@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.9.0
+
 - Add Antigravity. Its limits come from the `agy` CLI and its history from
   the editor's and the CLI's conversation transcripts.
 - Rebuild the share view. The image comes as the notch or a poster in three
