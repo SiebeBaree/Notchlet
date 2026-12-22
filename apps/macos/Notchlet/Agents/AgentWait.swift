@@ -50,9 +50,11 @@ nonisolated struct AgentWait: Equatable, Sendable, Identifiable {
     var providerID: String { accountID ?? provider.rawValue }
 
     /// Anything older is a session that was closed without its CLI saying
-    /// so, except one a limit stopped: a weekly one can take days.
+    /// so. One that a limit stopped counts from when that limit resets,
+    /// which can take days for a weekly one.
     func isAbandoned(now: Date) -> Bool {
-        kind != .stopped && now.timeIntervalSince(since) > 12 * 3600
+        let limitResetsAt = kind == .stopped ? stoppedBy?.resetsAt : nil
+        return now.timeIntervalSince(max(since, limitResetsAt ?? since)) > 12 * 3600
     }
 
     /// By kind, then newest first.

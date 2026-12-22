@@ -88,11 +88,15 @@ final class AgentWaits {
         }
     }
 
-    /// Brings the app that runs the agent to the front, which also clears
-    /// the wait.
+    /// Brings the app that runs the agent to the front. The wait goes here,
+    /// since an app already in front does not activate again. One that a
+    /// limit stopped stays, to say when it can go on.
     func open(_ wait: AgentWait) {
         guard let host = wait.host else { return }
         HostApp.open(host)
+        if wait.kind != .stopped {
+            waits.removeAll { $0.id == wait.id }
+        }
         Analytics.capture(.agentWaitCleared(by: "click"))
     }
 

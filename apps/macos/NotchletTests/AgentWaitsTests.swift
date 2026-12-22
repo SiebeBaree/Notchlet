@@ -102,10 +102,15 @@ struct AgentWaitsTests {
         #expect(service.waits.map(\.kind) == [.canGoOn])
     }
 
-    @Test func anAgentAWeeklyLimitStoppedIsKeptForDays() {
-        let service = makeWaits([wait("a", .stopped, ago: 3 * 24 * 3600)])
+    @Test func anAgentAWeeklyLimitStoppedIsKeptUntilAfterItsReset() {
+        var held = wait("held", .stopped, ago: 3 * 24 * 3600)
+        held.stoppedBy = limit("weekly", 7, used: 1)
+        let service = makeWaits([held, wait("no numbers", .stopped, ago: 13 * 3600)])
+
         service.markSeen(now: now)
-        #expect(service.waits.count == 1)
+        #expect(service.waits.map(\.sessionID) == ["held"])
+        service.markSeen(now: now.addingTimeInterval(7 * 24 * 3600 + 13 * 3600))
+        #expect(service.waits.isEmpty)
     }
 
     @Test func rowsSayWhatHappenedAndSinceWhen() {
