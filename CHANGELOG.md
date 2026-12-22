@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.9.2
+
 - Add Opus 5.6 and Sonnet 5.6 pricing. Opus 5.6 includes Fast.
 - Price Claude Code usage in fast mode at the Fast rate. Notchlet counted it
   at the standard rate, and days it already archived keep that.
