@@ -45,7 +45,8 @@ nonisolated struct OpenCodeHistorySource: UsageHistorySource {
                json_extract(data, '$.tokens.output') AS output,
                json_extract(data, '$.tokens.reasoning') AS reasoning,
                json_extract(data, '$.tokens.cache.read') AS cacheRead,
-               json_extract(data, '$.tokens.cache.write') AS cacheWrite
+               json_extract(data, '$.tokens.cache.write') AS cacheWrite,
+               json_extract(data, '$.path.cwd') AS folder
         FROM message
         WHERE time_created >= \(cutoff)
           AND json_valid(data)
@@ -68,7 +69,8 @@ nonisolated struct OpenCodeHistorySource: UsageHistorySource {
                     cacheWrite5m: row.cacheWrite ?? 0,
                     output: (row.output ?? 0) + (row.reasoning ?? 0)
                 ),
-                reportedCost: row.cost.flatMap { $0 > 0 ? $0 : nil }
+                reportedCost: row.cost.flatMap { $0 > 0 ? $0 : nil },
+                project: ProjectName.of(row.folder)
             )
         }
     }
@@ -82,5 +84,6 @@ nonisolated struct OpenCodeHistorySource: UsageHistorySource {
         var reasoning: Int?
         var cacheRead: Int?
         var cacheWrite: Int?
+        var folder: String?
     }
 }

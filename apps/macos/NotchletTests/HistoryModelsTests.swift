@@ -179,4 +179,41 @@ struct HistoryModelsTests {
         #expect(rows[1].reportedCost == 0.5)
         #expect(rows[1].tokens.output == 5)
     }
+
+    private func row(_ project: String?, model: String = "opus", requests: Int = 1, output: Int) -> DailyUsage {
+        DailyUsage(
+            day: DayKey(year: 2026, month: 9, day: 3), providerID: "p", model: model,
+            requests: requests, tokens: TokenCount(output: output), project: project
+        )
+    }
+
+    @Test func projectsSplitADayAndAddUpAgainWithoutThem() {
+        let events = [("web", 1), ("app", 2), ("web", 4), (nil, 8)].map { project, output in
+            UsageEvent(
+                model: "opus", timestamp: date("2026-09-03T12:00:00Z"), tokens: TokenCount(output: output),
+                project: project
+            )
+        }
+        let rows = UsageRollup.daily(events, providerID: "p", calendar: utc)
+
+        #expect(rows == [row(nil, output: 8), row("app", output: 2), row("web", requests: 2, output: 5)])
+        #expect(UsageRollup.withoutProjects(rows) == [row(nil, requests: 4, output: 15)])
+    }
+
+    @Test func sealedDaysOnlySplitWhenTheLogsStillAddUp() {
+        let sealed = [
+            row(nil, model: "opus", requests: 2, output: 5),
+            row(nil, model: "haiku", requests: 2, output: 5),
+        ]
+        let read = [
+            row("app", model: "opus", output: 2), row("web", model: "opus", output: 3),
+            // The other transcript of that day was deleted.
+            row("web", model: "haiku", output: 3),
+        ]
+
+        #expect(UsageRollup.addingProjects(to: sealed, from: read) == [
+            row(nil, model: "haiku", requests: 2, output: 5),
+            row("app", model: "opus", output: 2), row("web", model: "opus", output: 3),
+        ])
+    }
 }

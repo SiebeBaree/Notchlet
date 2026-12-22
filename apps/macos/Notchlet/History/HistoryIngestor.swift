@@ -55,7 +55,11 @@ actor HistoryIngestor {
                      now: Date) async throws -> ProviderHistory
     {
         var archive = archive(for: providerID) ?? ProviderArchive(providerID: providerID)
-        let plan = SealPlan(sealedThrough: archive.sealedThrough, now: now, calendar: calendar)
+        var plan = SealPlan(sealedThrough: archive.sealedThrough, now: now, calendar: calendar)
+        let addsProjects = archive.hasProjects != true
+        if addsProjects {
+            plan.readSince = nil
+        }
         let events = try await source.events(since: plan.readSince)
         try Task.checkCancellation()
         let revision = await source.revision
@@ -74,15 +78,12 @@ actor HistoryIngestor {
         let sealing = rows.filter { row in
             row.day <= plan.sealThrough && sealedThrough.map { $0 < row.day } ?? true
         }
-        if !sealing.isEmpty || sealedThrough != plan.sealThrough {
-            archive.rows += sealing
-            archive.rows.sort {
-                ($0.day, $0.model ?? "", $0.reportedCost == nil ? 0 : 1) < (
-                    $1.day,
-                    $1.model ?? "",
-                    $1.reportedCost == nil ? 0 : 1
-                )
+        if addsProjects || !sealing.isEmpty || sealedThrough != plan.sealThrough {
+            if addsProjects {
+                archive.rows = UsageRollup.addingProjects(to: archive.rows, from: rows)
+                archive.hasProjects = true
             }
+            archive.rows = UsageRollup.sorted(archive.rows + sealing)
             archive.sealedThrough = plan.sealThrough
             try archives.save(archive)
             loaded[providerID] = archive

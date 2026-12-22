@@ -3,7 +3,7 @@ import IOKit
 import SystemConfiguration
 
 /// What one Mac shares with the others: daily totals and the Mac's name,
-/// never a prompt, path or account id. Each Mac writes only its own file,
+/// never a prompt, path, project or account id. Each Mac writes only its own file,
 /// so there is never anything to merge on disk.
 nonisolated struct MacFile: Codable, Equatable, Sendable {
     static let currentVersion = 1
@@ -49,7 +49,7 @@ nonisolated enum OtherMacs {
     static let sharedDays = ActivityGrid.weeks * 7
 
     static func rows(_ rows: [DailyUsage], of provider: LocalProvider) -> [MacFile.Row] {
-        rows.map { row in
+        UsageRollup.withoutProjects(rows).map { row in
             MacFile.Row(
                 day: row.day, provider: provider.kind, account: provider.account, model: row.model,
                 requests: row.requests, tokens: row.tokens, reportedCost: row.reportedCost

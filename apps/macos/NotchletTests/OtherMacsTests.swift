@@ -36,6 +36,20 @@ struct OtherMacsTests {
         ])
     }
 
+    @Test func sharedRowsNameNoProject() throws {
+        let rows = ["app", "web", nil].map { project in
+            DailyUsage(
+                day: day, providerID: "codex", model: "m", requests: 1, tokens: TokenCount(input: 2),
+                project: project
+            )
+        }
+        let shared = OtherMacs.rows(rows, of: LocalProvider(id: "codex", kind: "codex", account: nil))
+
+        #expect(shared.map(\.requests) == [3])
+        #expect(shared.map(\.tokens.input) == [6])
+        #expect(try !String(decoding: JSONEncoder().encode(shared), as: UTF8.self).contains("web"))
+    }
+
     /// Migration Assistant copies the archive, so the new Mac and the old
     /// one's file hold the same sealed days.
     @Test func usageReachedTwiceCountsOnce() {

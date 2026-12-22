@@ -50,7 +50,7 @@ struct OpenCodeHistorySourceTests {
         let database = directory.appending(path: "opencode.db")
         let setup = """
         CREATE TABLE message (id TEXT PRIMARY KEY, time_created INTEGER, data TEXT);
-        INSERT INTO message VALUES ('a', 1756900000000, '{"role":"assistant","providerID":"opencode-go","modelID":"claude-sonnet-4-5","cost":0.5,"tokens":{"input":10,"output":5,"reasoning":0,"cache":{"read":0,"write":0}}}');
+        INSERT INTO message VALUES ('a', 1756900000000, '{"role":"assistant","providerID":"opencode-go","modelID":"claude-sonnet-4-5","cost":0.5,"path":{"cwd":"/Users/me/dev/website","root":"/Users/me/dev/website"},"tokens":{"input":10,"output":5,"reasoning":0,"cache":{"read":0,"write":0}}}');
         INSERT INTO message VALUES ('b', 1756900000000, '{"role":"user","providerID":"opencode-go","modelID":"claude-sonnet-4-5"}');
         INSERT INTO message VALUES ('c', 1756900000000, '{"role":"assistant","providerID":"anthropic","modelID":"claude-opus-5","cost":0,"tokens":{"input":10,"output":5}}');
         INSERT INTO message VALUES ('d', 1000, '{"role":"assistant","providerID":"opencode","modelID":"kimi-k2","cost":0.1,"tokens":{"input":1,"output":1}}');
@@ -66,6 +66,7 @@ struct OpenCodeHistorySourceTests {
             .events(since: Date(timeIntervalSince1970: 1_000_000))
 
         #expect(events.count == 1)
+        #expect(events.first?.project == "website")
         #expect(events[0].model == "claude-sonnet-4-5")
         #expect(events[0].reportedCost == 0.5)
     }

@@ -55,7 +55,8 @@ nonisolated enum ClaudeCodeLogParser: LogLineParser {
             model: message.model.map { usage.speed == "fast" ? ModelPrices.normalize($0) + "-fast" : $0 },
             timestamp: timestamp,
             tokens: tokens,
-            reportedCost: record.costUSD
+            reportedCost: record.costUSD,
+            project: ProjectName.of(record.cwd)
         )
     }
 
@@ -99,5 +100,6 @@ nonisolated enum ClaudeCodeLogParser: LogLineParser {
         var message: Message?
         var requestId: String?
         var costUSD: Double?
+        var cwd: String?
     }
 }

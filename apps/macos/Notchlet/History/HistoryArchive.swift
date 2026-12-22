@@ -12,6 +12,8 @@ nonisolated struct ProviderArchive: Codable, Equatable, Sendable {
     /// Sealed days are contiguous: a day with no usage seals as no rows.
     var sealedThrough: DayKey?
     var rows: [DailyUsage] = []
+    /// Nil in an archive from before rows had a project.
+    var hasProjects: Bool?
 }
 
 /// One JSON file per provider under Application Support. A year is about
@@ -54,7 +56,7 @@ nonisolated struct SealPlan: Equatable, Sendable {
     static let liveDays = 2
 
     /// Nil reads everything.
-    let readSince: Date?
+    var readSince: Date?
     let sealThrough: DayKey
 
     init(sealedThrough: DayKey?, now: Date, calendar: Calendar) {
