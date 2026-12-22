@@ -108,11 +108,16 @@ struct ModelPricesTests {
         ("gpt-6.2-sol-fast", 4.0, 20.0, 0.2, 5.0, 5.0),
         ("gpt-6.2-sol-ultrafast", 6.0, 30.0, 0.3, 7.5, 7.5),
         ("gpt-6-cyber", 20.0, 100.0, 2.0, 25.0, 25.0),
+        ("gpt-6.2-cyber", 40.0, 200.0, 2.0, 50.0, 50.0),
         ("gpt-5.6-cyber", 12.5, 75.0, 1.25, 15.625, 15.625),
         ("gpt-5.5-cyber", 12.5, 75.0, 1.25, 12.5, 12.5),
         ("gpt-5.5-fast", 12.5, 75.0, 1.25, 12.5, 12.5),
         ("gpt-5.3-codex-fast", 3.5, 28.0, 0.35, 3.5, 3.5),
         ("claude-opus-5-5-fast", 8.0, 40.0, 0.4, 10.0, 16.0),
+        ("claude-opus-5-6", 4.0, 20.0, 0.2, 5.0, 8.0),
+        ("anthropic/claude-opus-5-6[1m]", 4.0, 20.0, 0.2, 5.0, 8.0),
+        ("claude-opus-5-6-fast", 8.0, 40.0, 0.4, 10.0, 16.0),
+        ("claude-sonnet-5-6", 2.0, 10.0, 0.1, 2.5, 4.0),
         ("claude-fable-5-2", 8.0, 40.0, 0.2, 10.0, 16.0),
         ("anthropic/claude-fable-5-2[1m]", 8.0, 40.0, 0.2, 10.0, 16.0),
         ("claude-fable-5-2-fast", 16.0, 80.0, 0.4, 20.0, 32.0),
@@ -282,7 +287,9 @@ struct ModelPricesTests {
         let day = try #require(DayKey("2026-12-05"))
         let tokens = TokenCount(input: 1_000_000, cacheRead: 1_000_000, cacheWrite5m: 1_000_000, output: 1_000_000)
         let costs = [
+            "glm-5.3-fast": 14.92,
             "glm-5.4": 7.46,
+            "kimi-k3.1-pro-fast": 28.4,
             "minimax-m4": 4.75,
             "qwen4-max": 7.95,
             "deepseek-v4.1-flash": 0.903,

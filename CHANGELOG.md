@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+## 0.9.2
+
+- Add Opus 5.6 and Sonnet 5.6 pricing. Opus 5.6 includes Fast.
+- Price Claude Code usage in fast mode at the Fast rate. Notchlet counted it
+  at the standard rate, and days it already archived keep that.
+- Price GPT-6.2 Cyber, plus GLM-5.3 Fast and Kimi K3.1 Pro Fast when OpenCode
+  Go runs them.
+
 ## 0.9.1
 
 - Show what's new after an update. The notch opens once with the first line
