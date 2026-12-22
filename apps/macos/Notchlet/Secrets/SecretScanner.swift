@@ -266,12 +266,12 @@ final class SecretScanner {
         }
     }
 
-    /// Someone looks at the findings, and a commit since the last check
-    /// changes the answer.
+    /// Someone looks at the findings. A commit since the last check changes
+    /// the answer, and a finding from an older Notchlet has none yet.
     func recheckGit() {
         guard gitRecheck == nil else { return }
         gitRecheck = Task {
-            for finding in pending where finding.git != nil {
+            for finding in pending {
                 await checkGit(finding, mayAsk: false)
             }
             gitRecheck = nil
