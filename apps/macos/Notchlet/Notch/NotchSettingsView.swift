@@ -285,9 +285,9 @@ struct NotchSettingsView: View {
     static let otherMacsTip = "Turn it on on each Mac. Each writes its daily totals to iCloud Drive and the "
         + "historic view adds them up. Prompts and file names never leave the Mac."
 
-    static let agentWaitTip = "Draws a line around the notch while an agent waits on you. Blue means it finished "
-        + "its turn, amber means it is asking for permission or an answer. Hovering, switching back to its terminal "
-        + "or sending the next prompt clears it."
+    static let agentWaitTip = "Draws a line around the notch while an agent waits on you. Blue means it is done, "
+        + "amber means it is asking something and red means a limit ran out. Hover to see which agent it is and "
+        + "click to go there."
 
     #if DEBUG
         /// Three seconds is time to move the mouse out: a notification

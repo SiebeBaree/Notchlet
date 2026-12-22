@@ -88,6 +88,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             codexHomes: { CodexAccounts.homes() }
         )
         store.providersDidChange = { [weak waits] in waits?.installHooks() }
+        waits.limitRanOut = { [weak store] in store?.refreshShownNow(kind: $0.rawValue) }
         updater.installBecameReady = { [weak store] in store?.reschedule() }
         store.nextBackgroundRefresh = { [weak history, weak scanner] in
             [history?.nextRefreshAt, scanner?.nextRefreshAt, updater.nextInstallAt].compactMap(\.self).min()

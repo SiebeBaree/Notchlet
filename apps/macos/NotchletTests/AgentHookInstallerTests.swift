@@ -59,6 +59,20 @@ struct AgentHookInstallerTests {
         #expect(!FileManager.default.fileExists(atPath: installer.scriptURL.path))
     }
 
+    @Test(arguments: [("2.1.332", true), ("2.1.78", true), ("2.1.9", false)])
+    func anOldClaudeCodeIsNotAskedForAnEventItDoesNotKnow(version: String, isAsked: Bool) throws {
+        let home = try makeHome()
+        defer { try? FileManager.default.removeItem(at: home) }
+        try Data(#"{"lastReleaseNotesSeen":"\#(version)"}"#.utf8).write(to: home.appending(path: ".claude.json"))
+        let installer = AgentHookInstaller(home: home)
+
+        installer.install([.claudeCode])
+
+        let hooks = try json(at: installer.configURL(for: .claudeCode))["hooks"] as? [String: Any]
+        #expect((hooks?["StopFailure"] != nil) == isAsked)
+        #expect(hooks?["Stop"] != nil)
+    }
+
     @Test func codexAndOpenCodeFiles() throws {
         let home = try makeHome()
         defer { try? FileManager.default.removeItem(at: home) }

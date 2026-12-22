@@ -2,7 +2,8 @@ import AppKit
 import Observation
 
 /// Agents that stopped or need an answer, fed by the CLIs' hooks over
-/// `HookSocket`. Not persisted: a stale outline after a crash would be
+/// `HookSocket`. The line shows until someone looks, the list until they go
+/// back to the agent. Not persisted: a stale line after a crash would be
 /// worse than a missed one.
 @Observable
 final class AgentWaits {
@@ -15,6 +16,8 @@ final class AgentWaits {
     private let socket = HookSocket()
     private let installer = AgentHookInstaller()
     private(set) var waits: [AgentWait] = []
+    /// A limit ran out under an agent, so the numbers just changed.
+    @ObservationIgnored var limitRanOut: ((AgentCLI) -> Void)?
 
     /// `claudeConfigDirs` and `codexHomes` are the account folders beside
     /// `~/.claude` and `~/.codex`.
@@ -31,8 +34,10 @@ final class AgentWaits {
     }
 
     var isEnabled: Bool { defaults.bool(forKey: Self.enabledDefaultsKey) }
-    var isWaiting: Bool { !waits.isEmpty }
-    var needsInput: Bool { waits.contains { $0.kind == .needsInput } }
+    /// Whether the line shows.
+    var isWaiting: Bool { waits.contains { !$0.isSeen } }
+    /// What the line's color says: the first of the kinds nobody has seen.
+    var lineKind: AgentWait.Kind? { AgentWait.listed(waits.filter { !$0.isSeen }).first?.kind }
 
     /// Reinstalls the hooks every launch: a CLI installed since, or one
     /// whose update dropped them.
@@ -66,10 +71,52 @@ final class AgentWaits {
         Analytics.capture(.settingChanged(key: "agent_wait", value: String(enabled)))
     }
 
-    func clearAll(by reason: String) {
+    /// The notch opened: the line stops and the list takes over.
+    func markSeen(now: Date = .now) {
         guard !waits.isEmpty else { return }
-        waits = []
-        Analytics.capture(.agentWaitCleared(by: reason))
+        if isWaiting {
+            Analytics.capture(.agentWaitCleared(by: "hover"))
+        }
+        waits.removeAll { now.timeIntervalSince($0.since) > AgentWait.maxAge }
+        for index in waits.indices {
+            waits[index].isSeen = true
+        }
+    }
+
+    /// Brings the app that runs the agent to the front, which also clears
+    /// the wait.
+    func open(_ wait: AgentWait) {
+        guard let host = wait.host else { return }
+        HostApp.open(host)
+        Analytics.capture(.agentWaitCleared(by: "click"))
+    }
+
+    /// The projects of the agents a limit of this CLI stopped, oldest first.
+    func stoppedProjects(of kind: String) -> [String] {
+        waits.filter { $0.kind == .stopped && $0.provider.rawValue == kind }
+            .sorted { $0.since < $1.since }
+            .compactMap(\.project)
+            .reduce(into: []) { names, name in
+                if !names.contains(name) {
+                    names.append(name)
+                }
+            }
+    }
+
+    func hasStopped(_ kind: String) -> Bool {
+        waits.contains { $0.kind == .stopped && $0.provider.rawValue == kind }
+    }
+
+    /// `date` is when the numbers that say so were fetched: ones from before
+    /// an agent stopped know nothing about it. The notch opens for a limit
+    /// that is back, so these need no line.
+    func limitIsBack(for kind: String, asOf date: Date) {
+        for index in waits.indices
+            where waits[index].kind == .stopped && waits[index].provider.rawValue == kind && waits[index].since < date
+        {
+            waits[index].kind = .canGoOn
+            waits[index].isSeen = true
+        }
     }
 
     func receive(_ data: Data) {
@@ -86,24 +133,35 @@ final class AgentWaits {
         case let .wait(kind):
             let host = HostApp.resolve(bundleID: message.bundleID, pid: message.pid)
             waits.removeAll { $0.id == id }
-            // Watching the agent work is not waiting for it.
-            if let host, NSWorkspace.shared.frontmostApplication?.bundleIdentifier == host {
-                return
+            // Watching the agent work is not waiting for it. One stopped by
+            // a limit is kept anyway, to say when it can go on.
+            let isWatched = host != nil && NSWorkspace.shared.frontmostApplication?.bundleIdentifier == host
+            guard !isWatched || kind == .stopped else { return }
+            waits.append(AgentWait(
+                provider: message.provider, sessionID: message.sessionID, kind: kind, host: host,
+                project: ProjectName.of(message.folder), isSeen: isWatched
+            ))
+            if !isWatched {
+                Analytics.capture(.agentWaitShown(provider: message.provider.rawValue, kind: kind.rawValue))
             }
-            waits.insert(
-                AgentWait(provider: message.provider, sessionID: message.sessionID, kind: kind, host: host),
-                at: 0
-            )
-            Analytics.capture(.agentWaitShown(provider: message.provider.rawValue, kind: kind.rawValue))
+            if kind == .stopped {
+                limitRanOut?(message.provider)
+            }
         }
     }
 
     #if DEBUG
-        /// A wait with no host, for `DebugTrigger`: a hover or any terminal
-        /// or editor coming to the front clears it.
+        /// A wait with no host, for `DebugTrigger`: any terminal or editor
+        /// coming to the front clears it.
         func showTestWait(kind: AgentWait.Kind) {
-            waits.removeAll { $0.sessionID == "debug" }
-            waits.insert(AgentWait(provider: .claudeCode, sessionID: "debug", kind: kind, host: nil), at: 0)
+            show([AgentWait(
+                provider: .claudeCode, sessionID: "debug-\(kind.rawValue)", kind: kind, host: nil, project: "notchlet"
+            )])
+        }
+
+        func show(_ test: [AgentWait]) {
+            waits.removeAll { wait in test.contains { $0.id == wait.id } }
+            waits += test
         }
     #endif
 
@@ -125,10 +183,14 @@ final class AgentWaits {
         guard let app = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication,
               let bundleID = app.bundleIdentifier
         else { return }
-        let remaining = waits.filter { !AgentWaitRules.clears($0, activated: bundleID) }
+        var remaining = waits.filter { !AgentWaitRules.clears($0, activated: bundleID) }
+        for index in remaining.indices where AgentWaitRules.isHost(of: remaining[index], bundleID) {
+            remaining[index].isSeen = true
+        }
+        guard remaining != waits else { return }
         if remaining.count != waits.count {
-            waits = remaining
             Analytics.capture(.agentWaitCleared(by: "focus"))
         }
+        waits = remaining
     }
 }

@@ -29,11 +29,12 @@ struct AgentHookInstaller {
     private var plugin: String {
         """
         // Written by Notchlet. Tells the notch when a session stops or asks you something.
-        export const Notchlet = async ({ $ }) => ({
+        export const Notchlet = async ({ $, directory }) => ({
           event: async ({ event }) => {
             const wanted = ["session.idle", "session.status", "session.deleted", "permission.asked", "permission.replied"]
             if (!wanted.includes(event.type)) return
-            await $`\(scriptURL.path) opencode < ${new Response(JSON.stringify(event))}`.quiet().nothrow()
+            await $`\(scriptURL
+            .path) opencode < ${new Response(JSON.stringify({ ...event, cwd: directory }))}`.quiet().nothrow()
           },
         })
 
@@ -169,11 +170,29 @@ struct AgentHookInstaller {
     private func editClaudeSettings(_ url: URL, install: Bool) throws {
         try edit(
             url,
-            events: ["Stop", "Notification", "UserPromptSubmit", "SessionEnd"],
+            events: ["Stop", "Notification", "UserPromptSubmit", "SessionEnd"]
+                + (knowsStopFailure ? ["StopFailure"] : []),
+            retiredEvents: knowsStopFailure ? [] : ["StopFailure"],
             entry: install
                 ? ["hooks": [["type": "command", "command": command(for: .claudeCode), "async": true, "timeout": 5]]]
                 : nil
         )
+    }
+
+    /// Claude Code has StopFailure since 2.1.78, and one from around then
+    /// ignores a whole settings file that names an event it does not know.
+    /// Every account runs the same Claude Code, so the default one's file
+    /// says which version that is.
+    private var knowsStopFailure: Bool {
+        struct Config: Decodable {
+            var lastReleaseNotesSeen: String?
+            var lastOnboardingVersion: String?
+        }
+        guard let data = try? Data(contentsOf: home.appending(path: ".claude.json")),
+              let config = try? JSONDecoder().decode(Config.self, from: data)
+        else { return false }
+        return [config.lastReleaseNotesSeen, config.lastOnboardingVersion].compactMap(\.self)
+            .contains { $0.compare("2.1.78", options: .numeric) != .orderedAscending }
     }
 
     /// For each event, drops the entries that are Notchlet's and appends

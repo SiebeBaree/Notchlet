@@ -34,9 +34,9 @@ struct NotchView: View {
     @State private var openedAt: Date?
     @State private var openDebounce: Task<Void, Never>?
     @State private var isHovering = false
-    /// Mirrors `waits.isWaiting` while collapsed so the change can animate
-    /// and the window can shrink after it.
-    @State private var isOutlined = false
+    /// Mirrors `waits.lineKind` while collapsed so the change can animate,
+    /// the window can shrink after it and the line fades in its own color.
+    @State private var lineKind: AgentWait.Kind?
     /// The root's height as SwiftUI last laid it out, which lags the
     /// window by an update, and whether an expansion is waiting on it.
     @State private var rootHeight: CGFloat = 0
@@ -68,7 +68,7 @@ struct NotchView: View {
                 .onHover { hovering in
                     isHovering = hovering
                     if hovering {
-                        waits.clearAll(by: "hover")
+                        waits.markSeen()
                     } else if let notificationPane {
                         // Leaving hands the notch back to the notification.
                         focusedProviderID = nil
@@ -93,9 +93,9 @@ struct NotchView: View {
                 animateExpansion()
             }
         }
-        .onChange(of: waits.isWaiting, initial: true) { _, waiting in
+        .onChange(of: waits.lineKind, initial: true) { _, kind in
             if !isExpanded {
-                setOutlined(waiting)
+                setLine(kind)
             }
         }
         .onChange(of: notificationPane, initial: true) { _, target in
@@ -129,7 +129,7 @@ struct NotchView: View {
     }
 
     private var shape: some View {
-        let growth = isOutlined ? NotchGeometry.waitInset : 0
+        let growth = lineKind == nil ? 0 : NotchGeometry.waitInset
         let bottomRadius: CGFloat = isExpanded ? 20 : 10 + growth
         return ZStack(alignment: .top) {
             if isExpanded {
@@ -148,9 +148,9 @@ struct NotchView: View {
             )
         )
         .overlay {
-            if isOutlined {
+            if let lineKind {
                 WaitOutline(
-                    color: waits.needsInput ? NSColor(NotchPalette.amber) : .systemBlue,
+                    color: NSColor(lineKind.color),
                     topRadius: NotchGeometry.notchTopCornerRadius,
                     bottomRadius: bottomRadius,
                     inset: NotchGeometry.waitLineInset,
@@ -159,19 +159,22 @@ struct NotchView: View {
                 .transition(.opacity)
             }
         }
+        // A row leaves when its terminal comes to the front, which no click
+        // in here animates.
+        .animation(.spring(duration: 0.3, bounce: 0.1), value: waits.waits.count)
     }
 
     /// The window is resized around the animation the way `setExpanded`
     /// does.
-    private func setOutlined(_ outlined: Bool) {
-        guard outlined != isOutlined else { return }
-        if outlined {
+    private func setLine(_ kind: AgentWait.Kind?) {
+        guard kind != lineKind else { return }
+        if kind != nil {
             resizePanel(false, true)
         }
         withAnimation(.spring(duration: 0.35, bounce: 0.15), completionCriteria: .removed) {
-            isOutlined = outlined
+            lineKind = kind
         } completion: {
-            if !isOutlined, !isExpanded {
+            if lineKind == nil, !isExpanded {
                 resizePanel(false, false)
             }
         }
@@ -201,12 +204,12 @@ struct NotchView: View {
             isExpanded = false
             // A wait that arrived while the card was open shows on the
             // way back down.
-            isOutlined = waits.isWaiting
+            lineKind = waits.lineKind
             focusedProviderID = nil
             pane = .usage
         } completion: {
             if !isExpanded {
-                resizePanel(false, isOutlined)
+                resizePanel(false, lineKind != nil)
             }
         }
     }
@@ -214,7 +217,7 @@ struct NotchView: View {
     private func animateExpansion() {
         withAnimation(.spring(duration: 0.35, bounce: 0.15)) {
             isExpanded = true
-            isOutlined = false
+            lineKind = nil
         }
     }
 
@@ -255,6 +258,7 @@ struct NotchView: View {
             case .history:
                 HistoryPane(history: history, scope: Binding(get: { resolvedScope }, set: { historyScope = $0 }))
             case .usage:
+                WaitList(waits: waits, store: store)
                 UsagePane(store: store, focusedProviderID: $focusedProviderID, showHistory: showHistory)
             }
         }

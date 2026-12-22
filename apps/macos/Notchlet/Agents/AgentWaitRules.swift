@@ -13,6 +13,8 @@ nonisolated struct AgentHookMessage: Equatable, Sendable {
     let pid: pid_t
     /// `__CFBundleIdentifier`; nil when the CLI came from ssh or launchd.
     let bundleID: String?
+    /// The folder the agent works in.
+    var folder: String?
     let effect: AgentHookEffect
 
     /// The matching `AgentWait.id`.
@@ -23,6 +25,8 @@ nonisolated struct AgentHookMessage: Equatable, Sendable {
 nonisolated enum AgentWaitRules {
     static let claudeNeedsInputTypes: Set<String> = [
         "permission_prompt", "elicitation_dialog", "elicitation_url_dialog", "agent_needs_input",
+        // Its limit came back while the Mac slept, and it waits for Enter.
+        "quota_auto_resume_stale",
     ]
 
     /// The fallback for a wait with no host: any of these coming to the
@@ -35,7 +39,14 @@ nonisolated enum AgentWaitRules {
         "com.anthropic.claudefordesktop", "com.openai.codex", "com.conductor.app",
     ]
 
+    /// An agent stopped by a limit is no further once its terminal is in
+    /// front, so that wait stays until the limit is back.
     static func clears(_ wait: AgentWait, activated bundleID: String) -> Bool {
+        guard wait.kind != .stopped else { return false }
+        return isHost(of: wait, bundleID)
+    }
+
+    static func isHost(of wait: AgentWait, _ bundleID: String) -> Bool {
         if let host = wait.host {
             return host == bundleID
         }
@@ -61,6 +72,7 @@ nonisolated enum AgentWaitRules {
             sessionID: sessionID,
             pid: pid,
             bundleID: bundleID.isEmpty ? nil : bundleID,
+            folder: payload["cwd"] as? String,
             effect: effect(provider: provider, payload: payload)
         )
     }
@@ -80,8 +92,15 @@ nonisolated enum AgentWaitRules {
         case .claudeCode:
             switch event {
             case "Stop": return .wait(.finished)
+            // Fires instead of Stop when the API refused the turn.
+            case "StopFailure":
+                return payload["error"] as? String == "rate_limit" ? .wait(.stopped) : .ignore
             case "Notification":
                 let type = payload["notification_type"] as? String ?? ""
+                // Claude Code went on by itself once the limit reset.
+                if type == "quota_auto_resume_fired" {
+                    return .clear
+                }
                 return claudeNeedsInputTypes.contains(type) ? .wait(.needsInput) : .ignore
             case "UserPromptSubmit", "SessionEnd": return .clear
             default: return .ignore

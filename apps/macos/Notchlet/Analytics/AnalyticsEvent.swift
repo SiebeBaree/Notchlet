@@ -34,7 +34,7 @@ enum AnalyticsEvent {
     case usageAlertFired(provider: String, window: String, percent: Int)
     /// Never the session, the directory or the app it runs in.
     case agentWaitShown(provider: String, kind: String)
-    /// "hover", "focus" or "prompt".
+    /// "hover", "click", "focus" or "prompt".
     case agentWaitCleared(by: String)
 
     var name: String {

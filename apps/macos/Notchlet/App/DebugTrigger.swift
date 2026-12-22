@@ -10,6 +10,7 @@
         case leakedSecret = "secret"
         case agentFinished = "finished"
         case agentNeedsInput = "input"
+        case agentStopped = "stopped"
 
         struct Targets {
             let store: UsageStore
@@ -24,6 +25,7 @@
             case .leakedSecret: "Leaked secret"
             case .agentFinished: "Agent finished"
             case .agentNeedsInput: "Agent asks"
+            case .agentStopped: "Agent stopped"
             }
         }
 
@@ -52,6 +54,8 @@
                 targets.waits.showTestWait(kind: .finished)
             case .agentNeedsInput:
                 targets.waits.showTestWait(kind: .needsInput)
+            case .agentStopped:
+                targets.waits.showTestWait(kind: .stopped)
             }
         }
 
