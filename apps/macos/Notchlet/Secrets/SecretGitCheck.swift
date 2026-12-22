@@ -60,10 +60,12 @@ nonisolated enum SecretGitCheck {
     }
 
     /// Git takes each line for a pattern of its own, and a private key has
-    /// many, with the first the same in every key. Its longest is enough.
+    /// many, of which one is enough. The last of its full lines, since the
+    /// first ones are the same in every key of that kind.
     static func pattern(for secret: String) -> String {
         let lines = secret.replacing("\\n", with: "\n").components(separatedBy: .newlines)
-        return lines.max { $0.count < $1.count } ?? secret
+        let length = lines.map(\.count).max()
+        return lines.last { $0.count == length } ?? secret
     }
 
     /// The line a key was found on and the folder the agent ran in by then:

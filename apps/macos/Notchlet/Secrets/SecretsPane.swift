@@ -26,6 +26,7 @@ struct SecretsPane: View {
                 actions(finding, pending: pending)
             }
         }
+        .onAppear { scanner.recheckGit() }
     }
 
     private func header(pending: [SecretFinding], current: Int) -> some View {

@@ -86,9 +86,13 @@ struct SecretGitCheckTests {
         #expect(try await check(folder.appending(path: "gone.jsonl")) == .impossible)
     }
 
-    @Test func aPrivateKeyIsLookedForByItsLongestLine() {
-        let key = "-----BEGIN KEY-----\\nMIIEpAIBAAKCAQEA0123456789abcdef\\nshort\\n-----END KEY-----"
-        #expect(SecretGitCheck.pattern(for: key) == "MIIEpAIBAAKCAQEA0123456789abcdef")
+    @Test func aPrivateKeyIsLookedForByALineNoOtherKeyHas() {
+        // Every OpenSSH key of one kind starts with the same line.
+        let shared = "b3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAA"
+        let own = "QyNTUxOQAAACDkq7Zp0a4mWc5vJt1sYx8uRb2nEg6hLd9fKi"
+        let key = "-----BEGIN KEY-----\\n\(shared)\\n\(own)\\nshort\\n-----END KEY-----"
+        #expect(shared.count == own.count)
+        #expect(SecretGitCheck.pattern(for: key) == own)
         #expect(SecretGitCheck.pattern(for: secret) == secret)
     }
 

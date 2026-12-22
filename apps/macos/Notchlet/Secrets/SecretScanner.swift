@@ -27,6 +27,7 @@ final class SecretScanner {
     private var retries: [String: (failures: Int, at: Date)] = [:]
     private var generation = 0
     @ObservationIgnored private var activeScan: Task<[SecretMatch], any Error>?
+    @ObservationIgnored private var gitRecheck: Task<Void, Never>?
     private var isTicking = false
 
     init(store: UsageStore, stateStore: SecretStateStore = .default, defaults: UserDefaults = .standard,
@@ -265,6 +266,18 @@ final class SecretScanner {
         }
     }
 
+    /// Someone looks at the findings, and a commit since the last check
+    /// changes the answer.
+    func recheckGit() {
+        guard gitRecheck == nil else { return }
+        gitRecheck = Task {
+            for finding in pending where finding.git != nil {
+                await checkGit(finding, mayAsk: false)
+            }
+            gitRecheck = nil
+        }
+    }
+
     func checkGit(_ id: String) {
         guard checkingGitID == nil, let finding = state.findings.first(where: { $0.id == id }) else { return }
         checkingGitID = id
@@ -276,8 +289,12 @@ final class SecretScanner {
 
     private func checkGit(_ finding: SecretFinding, mayAsk: Bool) async {
         guard let result = try? await SecretGitCheck.run(finding, mayAsk: mayAsk, scan: scan),
-              let index = state.findings.firstIndex(where: { $0.id == finding.id })
+              let index = state.findings.firstIndex(where: { $0.id == finding.id }), result != finding.git
         else { return }
+        // It is still in the history when Notchlet cannot look anymore.
+        if case .found = finding.git, [.needsAccess, .impossible].contains(result) {
+            return
+        }
         state.findings[index].git = result
         try? stateStore.save(state)
     }
