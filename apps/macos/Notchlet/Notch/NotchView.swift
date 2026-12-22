@@ -91,7 +91,7 @@ struct NotchView: View {
                     }
                 }
                 .onChange(of: shortcut.isHoldingOpen) { _, isOpen in
-                    if !isHovering {
+                    if !isHovering, !isDragging {
                         hoverChanged(isOpen)
                     }
                 }

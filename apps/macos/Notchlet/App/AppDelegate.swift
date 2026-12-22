@@ -113,11 +113,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 waits.limitIsBack(for: kind, asOf: current.fetchedAt)
             }
         }
-        let shareController = ShareWindowController(history: history, store: store)
+        let placement = NotchPlacement()
+        let shareController = ShareWindowController(history: history, store: store, placement: placement)
         let shortcut = OpenShortcut()
         let notchController = NotchWindowController(
             store: store, history: history, updater: updater, scanner: scanner, alerts: alerts, waits: waits,
-            placement: NotchPlacement(), shortcut: shortcut
+            placement: placement, shortcut: shortcut
         ) { scope in
             Analytics.capture(.shareOpened(scope: scope.rawValue))
             shareController.show(scope: scope)
