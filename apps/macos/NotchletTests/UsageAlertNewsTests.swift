@@ -112,6 +112,11 @@ struct UsageAlertNewsTests {
         let notice = news(nil, current).first
         #expect(notice?.kind == .resetExpires(reset))
         #expect(try news(nil, current, fired: ["claude-code/weekly/reset_expires": #require(reset.expiresAt)]).isEmpty)
+        // Also when the limit is nearly out by then, and after the word to
+        // use it.
+        let nearlyOut = snapshot(weekly(used: 0.94, resetsIn: 3 * 24 * hour), resets: [reset])
+        let fired = try ["claude-code/weekly/use_reset": #require(nearlyOut.windows[0].resetsAt)]
+        #expect(news(nil, nearlyOut, fired: fired).map(\.kind) == [.resetExpires(reset)])
         let gone = SavedReset(windowIDs: ["weekly"], expiresAt: now.addingTimeInterval(-60))
         #expect(news(nil, snapshot(weekly(used: 0.5, resetsIn: 3 * 24 * hour), resets: [gone])).isEmpty)
     }

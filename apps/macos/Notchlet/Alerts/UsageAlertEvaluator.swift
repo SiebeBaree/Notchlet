@@ -111,23 +111,23 @@ enum UsageAlertEvaluator {
         return (.unused(fraction: (left * 20).rounded(.down) / 20), window)
     }
 
-    /// The saved reset that expires first. It is worth using once the
-    /// longest limit it empties is nearly out, would run out before its own
-    /// reset and is not about to get that reset anyway. Whatever happened,
-    /// its last day is worth a word.
+    /// The saved reset that expires first. Its last day is always worth a
+    /// word. Before that it is worth using once the longest limit it empties
+    /// is nearly out, would run out before its own reset and is not about to
+    /// get that reset anyway.
     private static func savedReset(in current: UsageSnapshot, now: Date) -> News? {
         guard let reset = (current.savedResets ?? []).filter({ $0.isUsable(at: now) })
             .min(by: { $0.expiresAt ?? .distantFuture < $1.expiresAt ?? .distantFuture })
         else { return nil }
         let window = current.windows.filter { reset.windowIDs.contains($0.id) }.max { $0.duration < $1.duration }
-        if let window, let resetsAt = window.resetsAt, window.remainingFraction <= 0.1,
-           resetsAt.timeIntervalSince(now) >= window.duration * 0.15,
-           BurnProjection.project(window, now: now)?.verdict == .early
-        {
-            return (.useReset(reset), window)
+        if let expiresAt = reset.expiresAt, expiresAt.timeIntervalSince(now) <= day {
+            return (.resetExpires(reset), window)
         }
-        guard let expiresAt = reset.expiresAt, expiresAt.timeIntervalSince(now) <= day else { return nil }
-        return (.resetExpires(reset), window)
+        guard let window, let resetsAt = window.resetsAt, window.remainingFraction <= 0.1,
+              resetsAt.timeIntervalSince(now) >= window.duration * 0.15,
+              BurnProjection.project(window, now: now)?.verdict == .early
+        else { return nil }
+        return (.useReset(reset), window)
     }
 
     private static func hasFired(_ notice: UsageAlertNotice, in firedCycles: [String: Date]) -> Bool {
