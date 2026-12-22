@@ -128,6 +128,63 @@ struct HoverTextButton: View {
     }
 }
 
+/// A switch with its label and, when there is more to say, an info icon
+/// whose explanation drops in under the row while hovered. Drawn inside
+/// the notch rather than as a system tooltip, which is its own window and
+/// slow to appear. The tip is always in the tree and only fades: inserting
+/// a view rebuilds the hover tracking under the cursor, which ended the
+/// hover the moment it began.
+struct ToggleRow: View {
+    let label: String
+    var tip: String?
+    let isOn: Binding<Bool>
+
+    @State private var showsTip = false
+    @State private var rowHeight: CGFloat = 0
+
+    var body: some View {
+        HStack(spacing: 5) {
+            Text(label)
+                .font(.system(size: 11.5))
+                .foregroundStyle(.white.opacity(0.85))
+            if tip != nil {
+                Image(systemName: "info.circle")
+                    .font(.system(size: 10, weight: .medium))
+                    .foregroundStyle(.white.opacity(showsTip ? 0.85 : 0.4))
+                    .frame(width: 14, height: 14)
+                    .contentShape(.rect)
+                    .onHover { showsTip = $0 }
+            }
+            Spacer()
+            Toggle(label, isOn: isOn)
+                .labelsHidden()
+                .toggleStyle(.switch)
+                .controlSize(.mini)
+        }
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { rowHeight = $0 }
+        .overlay(alignment: .topLeading) {
+            if let tip {
+                Text(tip)
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(.white.opacity(0.85))
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 7)
+                    .frame(width: 300, alignment: .leading)
+                    .background(Color(white: 0.16), in: .rect(cornerRadius: 6))
+                    .overlay(RoundedRectangle(cornerRadius: 6).stroke(.white.opacity(0.14)))
+                    .opacity(showsTip ? 1 : 0)
+                    .animation(.easeOut(duration: 0.12), value: showsTip)
+                    .allowsHitTesting(false)
+                    // An offset rather than an alignment guide: the guide
+                    // held for the first row and not the second, which hung
+                    // its tip upward over the rows above.
+                    .offset(y: rowHeight + 6)
+            }
+        }
+    }
+}
+
 /// The one action on an alert.
 struct NotchPillButton: View {
     let title: String

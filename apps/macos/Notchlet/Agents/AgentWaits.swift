@@ -91,31 +91,25 @@ final class AgentWaits {
         Analytics.capture(.agentWaitCleared(by: "click"))
     }
 
-    /// The projects of the agents a limit of this CLI stopped, oldest first.
-    func stoppedProjects(of kind: String) -> [String] {
-        waits.filter { $0.kind == .stopped && $0.provider.rawValue == kind }
-            .sorted { $0.since < $1.since }
-            .compactMap(\.project)
-            .reduce(into: []) { names, name in
-                if !names.contains(name) {
-                    names.append(name)
-                }
+    /// The projects of the agents a limit of this CLI stopped, oldest
+    /// first. Nil when it stopped none, empty when none works in a project.
+    func stoppedProjects(of kind: String) -> [String]? {
+        let stopped = waits.filter { $0.kind == .stopped && $0.provider.rawValue == kind }
+        guard !stopped.isEmpty else { return nil }
+        return stopped.sorted { $0.since < $1.since }.compactMap(\.project).reduce(into: []) { names, name in
+            if !names.contains(name) {
+                names.append(name)
             }
-    }
-
-    func hasStopped(_ kind: String) -> Bool {
-        waits.contains { $0.kind == .stopped && $0.provider.rawValue == kind }
+        }
     }
 
     /// `date` is when the numbers that say so were fetched: ones from before
-    /// an agent stopped know nothing about it. The notch opens for a limit
-    /// that is back, so these need no line.
+    /// an agent stopped know nothing about it.
     func limitIsBack(for kind: String, asOf date: Date) {
         for index in waits.indices
             where waits[index].kind == .stopped && waits[index].provider.rawValue == kind && waits[index].since < date
         {
             waits[index].kind = .canGoOn
-            waits[index].isSeen = true
         }
     }
 

@@ -101,8 +101,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             Analytics.beatIfNewDay()
         }
         let alerts = UsageAlerts()
-        store.snapshotObserver = { [alerts] providerID, previous, current in
-            alerts.snapshotDidChange(providerID: providerID, previous: previous, current: current)
+        store.snapshotObserver = { [alerts, waits, weak store] provider, previous, current in
+            let kind = provider.kind
+            alerts.snapshotDidChange(
+                providerID: provider.id, previous: previous, current: current,
+                stoppedProjects: waits.stoppedProjects(of: kind)
+            )
+            if store?.stoppingWindow(of: kind) == nil {
+                waits.limitIsBack(for: kind, asOf: current.fetchedAt)
+            }
         }
         let shareController = ShareWindowController(history: history, store: store)
         let notchController = NotchWindowController(

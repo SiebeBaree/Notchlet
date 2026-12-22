@@ -127,6 +127,8 @@ struct ClaudeCodeUsageProviderTests {
         let now = Int(Date.now.timeIntervalSince1970 * 1000)
         let saved = String(decoding: config(savedAccount: "a1"), as: UTF8.self)
             .replacingOccurrences(of: "1791296411298", with: "\(now)")
+            // Every limit still has to reset, or the saved answer is over.
+            .replacingOccurrences(of: "\"2026-", with: "\"2096-")
         try Data(saved.utf8).write(to: dir.appending(path: ".claude.json"))
 
         // Fresh, so no keychain read and no request.

@@ -24,7 +24,7 @@ struct UsageAlertEvaluatorTests {
     private func firing(
         previous: UsageSnapshot?, current: UsageSnapshot, firedCycles: [String: Date] = [:]
     ) -> [UsageAlertNotice] {
-        UsageAlertEvaluator.firing(
+        UsageAlertEvaluator.marks(
             rules: [rule], providerID: "claude-code",
             previous: previous, current: current, firedCycles: firedCycles, now: now
         )
@@ -34,13 +34,13 @@ struct UsageAlertEvaluatorTests {
         let reset = now.addingTimeInterval(3600)
         #expect(firing(previous: nil, current: snapshot(used: 0.79, resetsAt: reset)).isEmpty)
         let fired = firing(previous: nil, current: snapshot(used: 0.8, resetsAt: reset))
-        #expect(fired.map(\.rule) == [rule])
-        #expect(fired.first?.window.usedFraction == 0.8)
+        #expect(fired.map(\.id) == ["claude-code/session/80"])
+        #expect(fired.first?.window?.usedFraction == 0.8)
     }
 
     @Test func firesOncePerCycleThenAgainAfterTheReset() {
         let reset = now.addingTimeInterval(3600)
-        let sameCycle = [rule.key: reset.addingTimeInterval(20)]
+        let sameCycle = ["claude-code/session/80": reset.addingTimeInterval(20)]
         #expect(firing(previous: nil, current: snapshot(used: 0.95, resetsAt: reset), firedCycles: sameCycle).isEmpty)
 
         let nextReset = reset.addingTimeInterval(5 * 3600)
@@ -63,11 +63,11 @@ struct UsageAlertEvaluatorTests {
             UsageAlertRule(providerID: "codex", windowID: "session", percent: 50),
             UsageAlertRule(providerID: "claude-code", windowID: "weekly", percent: 50),
         ]
-        let fired = UsageAlertEvaluator.firing(
+        let fired = UsageAlertEvaluator.marks(
             rules: rules, providerID: "claude-code",
             previous: nil, current: snapshot(used: 1, resetsAt: reset), firedCycles: [:], now: now
         )
-        #expect(fired.map(\.rule) == [rule])
+        #expect(fired.map(\.id) == ["claude-code/session/80"])
     }
 }
 
@@ -114,7 +114,7 @@ struct UsageAlertsTests {
 
         let next = snapshot(used: 0.6, resetsAt: reset.addingTimeInterval(5 * 3600))
         alerts.snapshotDidChange(providerID: "claude-code", previous: past, current: next)
-        #expect(alerts.current?.rule == rule)
+        #expect(alerts.current?.kind == .mark(percent: rule.percent))
     }
 
     @Test func noticesAndRulesSurviveARelaunchAndRemovalClearsBoth() {
@@ -123,17 +123,17 @@ struct UsageAlertsTests {
         let reset = now.addingTimeInterval(3600)
         do {
             let alerts = UsageAlerts(defaults: defaults)
-            alerts.setRule(rule, on: true, window: nil)
+            alerts.setRule(rule, on: true, window: snapshot(used: 0.5, resetsAt: reset).windows[0])
             alerts.snapshotDidChange(
                 providerID: "claude-code",
                 previous: nil,
                 current: snapshot(used: 0.9, resetsAt: reset)
             )
-            #expect(alerts.current?.rule == rule)
+            #expect(alerts.current?.kind == .mark(percent: rule.percent))
         }
         let relaunched = UsageAlerts(defaults: defaults)
         #expect(relaunched.isOn(rule))
-        #expect(relaunched.current?.rule == rule)
+        #expect(relaunched.current?.kind == .mark(percent: rule.percent))
         // The same cycle again does not queue a second notice.
         relaunched.snapshotDidChange(
             providerID: "claude-code",
@@ -144,8 +144,44 @@ struct UsageAlertsTests {
 
         relaunched.acknowledge()
         #expect(relaunched.current == nil)
-        relaunched.setRule(rule, on: false, window: nil)
+        relaunched.setRule(rule, on: false, window: snapshot(used: 0.95, resetsAt: reset).windows[0])
         #expect(!relaunched.isOn(rule))
         #expect(relaunched.state.firedCycles.isEmpty)
+    }
+
+    /// Saved by 0.9.2, when a notice was always a mark.
+    @Test func marksSurviveTheUpdateThatAddedOtherNotifications() {
+        let defaults = makeDefaults()
+        defaults.set(Data("""
+        {"version":1,"rules":[{"providerID":"claude-code","windowID":"session","percent":80}],\
+        "pending":[{"rule":{"providerID":"claude-code","windowID":"session","percent":80},"firedAt":1,\
+        "window":{"id":"session","label":"5h","duration":18000,"usedFraction":0.9}}],\
+        "firedCycles":{"claude-code/session/80":1000}}
+        """.utf8), forKey: UsageAlerts.defaultsKey)
+
+        let alerts = UsageAlerts(defaults: defaults)
+
+        #expect(alerts.isOn(UsageAlertRule(providerID: "claude-code", windowID: "session", percent: 80)))
+        #expect(alerts.state.firedCycles.keys.contains("claude-code/session/80"))
+        #expect(alerts.current == nil)
+        #expect(UsageAlertTopic.allCases.allSatisfy(alerts.isOn))
+    }
+
+    @Test func aTopicThatIsOffStaysQuietAndTakesItsNoticeAlong() {
+        let alerts = UsageAlerts(defaults: makeDefaults())
+        let empty = snapshot(used: 1, resetsAt: now.addingTimeInterval(60))
+        let back = snapshot(used: 0, resetsAt: now.addingTimeInterval(5 * 3600))
+        func reset() {
+            alerts.snapshotDidChange(
+                providerID: "claude-code", previous: empty, current: back, stoppedProjects: ["boat"], now: now
+            )
+        }
+
+        reset()
+        #expect(alerts.current?.kind == .limitBack(projects: ["boat"]))
+        alerts.setTopic(.limitBack, on: false)
+        #expect(alerts.current == nil)
+        reset()
+        #expect(alerts.current == nil)
     }
 }

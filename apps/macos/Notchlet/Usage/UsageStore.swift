@@ -64,7 +64,7 @@ final class UsageStore {
     var backgroundRefresh: (() async -> Void)?
     /// Every successful fetch with the snapshot it replaced; the alerts
     /// hang off this.
-    var snapshotObserver: ((_ providerID: String, _ previous: UsageSnapshot?, _ current: UsageSnapshot) -> Void)?
+    var snapshotObserver: ((any UsageProvider, _ previous: UsageSnapshot?, _ current: UsageSnapshot) -> Void)?
     var discoverProviders: (() async -> [any UsageProvider])?
     /// A provider found after launch needs its hooks.
     var providersDidChange: (() -> Void)?
@@ -394,7 +394,7 @@ final class UsageStore {
             let previous = entries[index].snapshot
             snapshot.savedResets = snapshot.savedResets ?? previous?.savedResets
             entries[index].snapshot = snapshot
-            snapshotObserver?(entries[index].id, previous, snapshot)
+            snapshotObserver?(entries[index].provider, previous, snapshot)
             entries[index].schedule.recordSuccess()
             transition(at: index, to: .ok)
         case let .notAvailable(problem):

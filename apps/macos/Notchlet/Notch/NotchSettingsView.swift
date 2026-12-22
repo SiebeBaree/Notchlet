@@ -121,8 +121,8 @@ struct NotchSettingsView: View {
         VStack(alignment: .leading, spacing: 10) {
             linkRow("Providers") { show(.providers) }
             linkRow("Alerts") { show(.alerts) }
-            toggleRow(
-                "Start at login",
+            ToggleRow(
+                label: "Start at login",
                 isOn: Binding(
                     get: { startsAtLogin },
                     set: { enabled in
@@ -134,15 +134,15 @@ struct NotchSettingsView: View {
             // System Settings owns this too, so re-read rather than trust
             // what the switch was last set to.
             .onAppear { startsAtLogin = LoginItem.isEnabled }
-            toggleRow(
-                "Share anonymous usage stats",
+            ToggleRow(
+                label: "Share anonymous usage stats",
                 isOn: Binding(
                     get: { !analyticsOptOut },
                     set: { Analytics.setEnabled($0) }
                 )
             )
-            toggleRow(
-                "Automatically check for updates",
+            ToggleRow(
+                label: "Automatically check for updates",
                 isOn: Binding(
                     get: { autoChecksForUpdates },
                     set: { enabled in
@@ -152,8 +152,8 @@ struct NotchSettingsView: View {
                     }
                 )
             )
-            toggleRow(
-                "Scan chats for leaked secrets",
+            ToggleRow(
+                label: "Scan chats for leaked secrets",
                 tip: scanner.isAvailable ? Self
                     .secretScanTip(providerNames: scannedProviderNames) : "Needs Apple silicon",
                 isOn: Binding(
@@ -168,8 +168,8 @@ struct NotchSettingsView: View {
             // A tip drops over the rows below it, so each row with one
             // sits above the next.
             .zIndex(2)
-            toggleRow(
-                "Show when an agent needs you",
+            ToggleRow(
+                label: "Show when an agent needs you",
                 tip: Self.agentWaitTip,
                 isOn: Binding(
                     get: { waits.isEnabled },
@@ -177,15 +177,15 @@ struct NotchSettingsView: View {
                 )
             )
             .zIndex(1)
-            toggleRow(
-                "Show time marker on gauges",
+            ToggleRow(
+                label: "Show time marker on gauges",
                 tip: "Marks how much of your limit would be left with even usage until reset. "
                     + "Halfway through a 5-hour limit, the marker sits at 50%, at the bottom of the gauge.",
                 isOn: $showGaugeTimeMarker
             )
             .zIndex(0.5)
-            toggleRow(
-                "Count my other Macs",
+            ToggleRow(
+                label: "Count my other Macs",
                 tip: history.macProblem.map(HistoryCopy.macProblem) ?? Self.otherMacsTip,
                 isOn: Binding(
                     get: { countsOtherMacs },
@@ -222,8 +222,10 @@ struct NotchSettingsView: View {
                         .font(.system(size: 11.5))
                         .foregroundStyle(.white.opacity(0.85))
                     Spacer()
-                    ForEach(DebugTrigger.allCases, id: \.self) { trigger in
-                        HoverTextButton(trigger.title) { fire(trigger) }
+                    LazyVGrid(columns: Array(repeating: GridItem(alignment: .leading), count: 4), spacing: 4) {
+                        ForEach(DebugTrigger.allCases, id: \.self) { trigger in
+                            HoverTextButton(trigger.title) { fire(trigger) }
+                        }
                     }
                 }
             #endif
@@ -315,67 +317,6 @@ struct NotchSettingsView: View {
         }
         .contentShape(.rect)
         .onTapGesture(perform: action)
-    }
-
-    private func toggleRow(_ label: String, tip: String? = nil, isOn: Binding<Bool>) -> some View {
-        ToggleRow(label: label, tip: tip, isOn: isOn)
-    }
-}
-
-/// A switch with its label and, when there is more to say, an info icon
-/// whose explanation drops in under the row while hovered. Drawn inside
-/// the notch rather than as a system tooltip, which is its own window and
-/// slow to appear. The tip is always in the tree and only fades: inserting
-/// a view rebuilds the hover tracking under the cursor, which ended the
-/// hover the moment it began.
-private struct ToggleRow: View {
-    let label: String
-    let tip: String?
-    let isOn: Binding<Bool>
-
-    @State private var showsTip = false
-    @State private var rowHeight: CGFloat = 0
-
-    var body: some View {
-        HStack(spacing: 5) {
-            Text(label)
-                .font(.system(size: 11.5))
-                .foregroundStyle(.white.opacity(0.85))
-            if tip != nil {
-                Image(systemName: "info.circle")
-                    .font(.system(size: 10, weight: .medium))
-                    .foregroundStyle(.white.opacity(showsTip ? 0.85 : 0.4))
-                    .frame(width: 14, height: 14)
-                    .contentShape(.rect)
-                    .onHover { showsTip = $0 }
-            }
-            Spacer()
-            Toggle(label, isOn: isOn)
-                .labelsHidden()
-                .toggleStyle(.switch)
-                .controlSize(.mini)
-        }
-        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { rowHeight = $0 }
-        .overlay(alignment: .topLeading) {
-            if let tip {
-                Text(tip)
-                    .font(.system(size: 10.5))
-                    .foregroundStyle(.white.opacity(0.85))
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 7)
-                    .frame(width: 300, alignment: .leading)
-                    .background(Color(white: 0.16), in: .rect(cornerRadius: 6))
-                    .overlay(RoundedRectangle(cornerRadius: 6).stroke(.white.opacity(0.14)))
-                    .opacity(showsTip ? 1 : 0)
-                    .animation(.easeOut(duration: 0.12), value: showsTip)
-                    .allowsHitTesting(false)
-                    // An offset rather than an alignment guide: the guide
-                    // held for the first row and not the second, which hung
-                    // its tip upward over the rows above.
-                    .offset(y: rowHeight + 6)
-            }
-        }
     }
 }
 
