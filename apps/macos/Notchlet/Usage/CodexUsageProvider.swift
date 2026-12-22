@@ -56,15 +56,36 @@ struct CodexUsageProvider: HTTPUsageProvider {
                 authOptionID: Self.cliOption.id,
                 plan: UsagePlan.chatGPT(planType: limits.planType),
                 savedResets: limits.savedResets,
-                extraUsage: limits.extraUsage
+                extraUsage: limits.extraUsage,
+                accountKey: accountKey
             )
         }
     }
 
-    private struct ResetDetails {
-        let count: Int
-        let readAt: Date
+    var accountKey: String? {
+        CodexAccounts.login(at: codexAccount.authURL).map { ProviderAccount.key(for: $0.identity) }
+    }
+
+    /// The saved resets as Codex last listed them.
+    nonisolated struct ResetDetails: Equatable {
         let resets: [SavedReset]
+        let nextReadAt: Date
+
+        func isCurrent(for counted: [SavedReset], now: Date) -> Bool {
+            resets.count == counted.count && nextReadAt > now
+        }
+
+        /// `listed` is nil when Codex gave no answer. It gets another try
+        /// soon, and until then the dates it gave before still hold.
+        static func after(
+            reading listed: [SavedReset]?, counted: [SavedReset], known: ResetDetails?, now: Date
+        ) -> ResetDetails {
+            if let listed, listed.count == counted.count {
+                return ResetDetails(resets: listed, nextReadAt: now.addingTimeInterval(24 * 3600))
+            }
+            let before = known.flatMap { $0.resets.count == counted.count ? $0.resets : nil }
+            return ResetDetails(resets: before ?? counted, nextReadAt: now.addingTimeInterval(3600))
+        }
     }
 
     private let resetDetails = OSAllocatedUnfairLock<ResetDetails?>(initialState: nil)
@@ -72,23 +93,23 @@ struct CodexUsageProvider: HTTPUsageProvider {
     /// The usage endpoint only counts saved resets and the one that lists
     /// them answers 429 most of the time. Codex itself knows when each
     /// expires, so it is asked when the count changes and once a day.
-    private func addingResetExpiries(to snapshot: UsageSnapshot) async -> UsageSnapshot {
+    private func addingResetExpiries(to snapshot: UsageSnapshot) async throws -> UsageSnapshot {
         guard let counted = snapshot.savedResets, !counted.isEmpty else { return snapshot }
         var snapshot = snapshot
-        if let known = resetDetails.withLock({ $0 }), known.count == counted.count,
-           known.readAt.timeIntervalSinceNow > -24 * 3600
-        {
+        let known = resetDetails.withLock { $0 }
+        if let known, known.isCurrent(for: counted, now: .now) {
             snapshot.savedResets = known.resets
             return snapshot
         }
-        if let codex = CodexAppServer.executable(),
-           let limits = try? await CodexAppServer.limits(executable: codex, codexHome: codexAccount.home),
-           let detailed = limits.savedResets, detailed.count == counted.count
-        {
-            snapshot.savedResets = detailed
+        var listed: [SavedReset]?
+        if let codex = CodexAppServer.executable() {
+            listed = try? await CodexAppServer.limits(executable: codex, codexHome: codexAccount.home).savedResets
         }
-        let details = ResetDetails(count: counted.count, readAt: .now, resets: snapshot.savedResets ?? counted)
+        // Going to sleep cuts the answer off, which says nothing about Codex.
+        try Task.checkCancellation()
+        let details = ResetDetails.after(reading: listed, counted: counted, known: known, now: .now)
         resetDetails.withLock { $0 = details }
+        snapshot.savedResets = details.resets
         return snapshot
     }
 

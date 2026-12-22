@@ -60,6 +60,9 @@ protocol HTTPUsageProvider: UsageProvider {
     /// Nil when the response does not say.
     func savedResets(from data: Data) -> [SavedReset]?
     func extraUsage(from data: Data) -> ExtraUsage?
+    /// `ProviderAccount.key` of the login behind the last `authHeaders`, nil
+    /// when nothing says whose it is.
+    var accountKey: String? { get }
     /// The endpoint refused the request itself (400 or 403). True when the
     /// provider took something optional out, so it is worth sending again.
     func simplifyRequest() -> Bool
@@ -85,6 +88,8 @@ extension HTTPUsageProvider {
     func extraUsage(from data: Data) -> ExtraUsage? {
         nil
     }
+
+    var accountKey: String? { nil }
 
     func simplifyRequest() -> Bool {
         false
@@ -145,7 +150,8 @@ extension HTTPUsageProvider {
             authOptionID: option.id,
             plan: plan(from: data),
             savedResets: savedResets(from: data),
-            extraUsage: extraUsage(from: data)
+            extraUsage: extraUsage(from: data),
+            accountKey: accountKey
         )
     }
 }

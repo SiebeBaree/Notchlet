@@ -65,6 +65,16 @@ struct UsageSnapshot: Codable, Equatable {
     /// the store then keeps what the fetch before said.
     var savedResets: [SavedReset]?
     var extraUsage: ExtraUsage?
+    /// `ProviderAccount.key` of the login these limits belong to, nil when
+    /// the provider cannot tell.
+    var accountKey: String?
+
+    /// Someone signed in to another account since `other`, so the two have
+    /// nothing to do with each other.
+    func isOtherAccount(than other: UsageSnapshot) -> Bool {
+        guard let accountKey, let otherKey = other.accountKey else { return false }
+        return accountKey != otherKey
+    }
 
     /// What the summary gauge shows: the shortest window, the one that runs
     /// out in normal use. Among equals the first wins, so a provider whose

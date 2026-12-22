@@ -389,7 +389,9 @@ final class UsageStore {
                     } catch let error as URLError where error.code == .cancelled {
                         return (id, .cancelled)
                     } catch {
-                        return await (id, .failed(isDown: provider.statusPage?.reportsOutage() ?? false))
+                        let isDown = await provider.statusPage?.reportsOutage() ?? false
+                        // Sleep can come while the status page is read.
+                        return (id, Task.isCancelled ? .cancelled : .failed(isDown: isDown))
                     }
                 }
             }
@@ -416,7 +418,7 @@ final class UsageStore {
         guard let index = entries.firstIndex(where: { $0.id == id }) else { return }
         switch outcome {
         case var .success(snapshot):
-            let previous = entries[index].snapshot
+            let previous = entries[index].snapshot.flatMap { snapshot.isOtherAccount(than: $0) ? nil : $0 }
             snapshot.savedResets = snapshot.savedResets ?? previous?.savedResets
             entries[index].snapshot = snapshot
             snapshotObserver?(entries[index].provider, previous, snapshot)

@@ -60,6 +60,24 @@ struct CodexUsageProviderTests {
         #expect(provider.extraUsage(from: Data("{}".utf8)) == nil)
     }
 
+    @Test func theDatesOfSavedResetsSurviveACodexThatDoesNotAnswer() {
+        let now = Date(timeIntervalSince1970: 1_790_000_000)
+        let counted = [SavedReset(windowIDs: CodexUsageProvider.resetWindowIDs)]
+        let listed = [SavedReset(windowIDs: CodexUsageProvider.resetWindowIDs, expiresAt: now.addingTimeInterval(9e5))]
+        typealias Details = CodexUsageProvider.ResetDetails
+
+        let known = Details.after(reading: listed, counted: counted, known: nil, now: now)
+        #expect(known == Details(resets: listed, nextReadAt: now.addingTimeInterval(24 * 3600)))
+        #expect(known.isCurrent(for: counted, now: now))
+        #expect(!known.isCurrent(for: counted + counted, now: now))
+
+        let failed = Details.after(reading: nil, counted: counted, known: known, now: now)
+        #expect(failed == Details(resets: listed, nextReadAt: now.addingTimeInterval(3600)))
+        #expect(Details.after(reading: nil, counted: counted, known: nil, now: now).resets == counted)
+        // One was used since, so which dates are left is unknown.
+        #expect(Details.after(reading: listed, counted: [], known: known, now: now).resets.isEmpty)
+    }
+
     @Test func missingRateLimitGivesNoWindows() throws {
         #expect(try CodexUsageProvider().parseWindows(from: Data("{}".utf8)).isEmpty)
     }

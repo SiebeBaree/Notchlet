@@ -118,6 +118,7 @@ struct ClaudeCodeUsageProviderTests {
         #expect(snapshot.fetchedAt == Date(timeIntervalSince1970: 1_791_296_411.298))
         #expect(snapshot.plan?.name == "Claude Max 5x")
         #expect(snapshot.authOptionID == "keychain")
+        #expect(snapshot.accountKey == ProviderAccount.key(for: "a1"))
     }
 
     @Test func aSecondAccountAnswersFromItsOwnSavedUsage() async throws {

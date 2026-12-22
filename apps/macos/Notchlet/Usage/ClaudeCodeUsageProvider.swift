@@ -151,7 +151,8 @@ struct ClaudeCodeUsageProvider: HTTPUsageProvider {
                 subscriptionType: account.organizationType.map { $0.replacingOccurrences(of: "claude_", with: "") },
                 rateLimitTier: account.organizationRateLimitTier
             ),
-            extraUsage: extraUsage(from: saved.utilization)
+            extraUsage: extraUsage(from: saved.utilization),
+            accountKey: account.accountUuid.map(ProviderAccount.key)
         )
     }
 
@@ -159,19 +160,26 @@ struct ClaudeCodeUsageProvider: HTTPUsageProvider {
         let optionID: String
         let accessToken: String
         let expiresAt: Date
-        /// Desktop's token says nothing about the plan.
+        /// Desktop's token says nothing about the plan or the account.
         var plan: UsagePlan?
+        var accountKey: String?
     }
 
-    /// Reused until it expires: every option's read spawns a process and a
-    /// token lasts hours. A rejected request clears it.
+    /// Reused until it expires or someone signs in to another account:
+    /// every option's read spawns a process and a token lasts hours. A
+    /// rejected request clears it.
     private let cache = OSAllocatedUnfairLock<Cached?>(initialState: nil)
     /// A refresh token the server rejected, skipped until Claude Code
     /// stores a different one.
     private let deadRefreshToken = OSAllocatedUnfairLock<String?>(initialState: nil)
 
     func authHeaders(for option: AuthOption) async throws -> [String: String] {
-        if let cached = cache.withLock({ $0 }), cached.optionID == option.id, cached.expiresAt > .now {
+        let accountKey = option == Self.desktopOption
+            ? nil
+            : ClaudeCodeAccounts.oauthAccount(at: claudeAccount.globalConfigURL)?.accountUuid.map(ProviderAccount.key)
+        if let cached = cache.withLock({ $0 }), cached.optionID == option.id, cached.accountKey == accountKey,
+           cached.expiresAt > .now
+        {
             return Self.headers(token: cached.accessToken)
         }
         if option.id == Self.desktopOption.id {
@@ -197,7 +205,8 @@ struct ClaudeCodeUsageProvider: HTTPUsageProvider {
             credentials
         }
         let fresh = Cached(
-            optionID: option.id, accessToken: current.accessToken, expiresAt: current.expiresAt, plan: current.plan
+            optionID: option.id, accessToken: current.accessToken, expiresAt: current.expiresAt,
+            plan: current.plan, accountKey: accountKey
         )
         cache.withLock { $0 = fresh }
         return Self.headers(token: current.accessToken)
@@ -206,6 +215,10 @@ struct ClaudeCodeUsageProvider: HTTPUsageProvider {
     /// The usage response never names the plan; the credentials do.
     func plan(from data: Data) -> UsagePlan? {
         cache.withLock { $0?.plan }
+    }
+
+    var accountKey: String? {
+        cache.withLock { $0?.accountKey }
     }
 
     /// Detached so a cancelled poll cannot abandon it halfway: once the
