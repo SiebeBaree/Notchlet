@@ -18,6 +18,8 @@ final class SecretScanner {
     /// While betterleaks runs, not while the loop merely looks.
     private(set) var isScanning = false
     private(set) var failedProviderIDs: Set<String> = []
+    /// The finding someone asked to look for in git.
+    private(set) var checkingGitID: String?
     /// `DebugTrigger`'s made-up finding, kept out of the saved state; empty
     /// in release builds.
     private var testFindings: [SecretFinding] = []
@@ -78,7 +80,8 @@ final class SecretScanner {
                 providerID: providerID,
                 locations: [],
                 firstSeenAt: .now,
-                status: .pending
+                status: .pending,
+                git: .found(file: "notchlet/config/dev.ts", others: 0)
             )]
         }
     #endif
@@ -194,6 +197,9 @@ final class SecretScanner {
                         state = updated
                         matchesCount += matches.count
                         newCount += merged.new
+                        if merged.new > 0 {
+                            await checkGit()
+                        }
                         if Date.now.timeIntervalSince(startedAt) >= 30 {
                             return
                         }
@@ -249,6 +255,31 @@ final class SecretScanner {
         } onCancel: {
             task.cancel()
         }
+    }
+
+    /// For every key that was not looked for yet, as far as macOS lets
+    /// Notchlet look without asking.
+    private func checkGit() async {
+        for finding in state.findings where finding.status == .pending && finding.git == nil {
+            await checkGit(finding, mayAsk: false)
+        }
+    }
+
+    func checkGit(_ id: String) {
+        guard checkingGitID == nil, let finding = state.findings.first(where: { $0.id == id }) else { return }
+        checkingGitID = id
+        Task {
+            await checkGit(finding, mayAsk: true)
+            checkingGitID = nil
+        }
+    }
+
+    private func checkGit(_ finding: SecretFinding, mayAsk: Bool) async {
+        guard let result = try? await SecretGitCheck.run(finding, mayAsk: mayAsk, scan: scan),
+              let index = state.findings.firstIndex(where: { $0.id == finding.id })
+        else { return }
+        state.findings[index].git = result
+        try? stateStore.save(state)
     }
 
     func ignore(_ id: String) {

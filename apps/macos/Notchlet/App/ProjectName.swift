@@ -2,8 +2,7 @@ import Foundation
 import os
 
 /// The project a folder belongs to, by name: what the historic view groups
-/// cost by and what a waiting agent is called. Agents run in subfolders and
-/// in worktrees, and both belong to the repository they came from.
+/// cost by and what a waiting agent is called.
 nonisolated enum ProjectName {
     /// Every line of a log names its folder, so each is only looked up once.
     private static let known = OSAllocatedUnfairLock<[String: String?]>(initialState: [:])
@@ -18,32 +17,9 @@ nonisolated enum ProjectName {
         return name
     }
 
-    static func resolve(
-        _ path: String, home: String = FileManager.default.homeDirectoryForCurrentUser.path
-    ) -> String? {
-        var folder = URL(filePath: path).standardizedFileURL
-        while folder.path != "/", folder.path != home {
-            if let name = repositoryName(at: folder) {
-                return name
-            }
-            folder.deleteLastPathComponent()
-        }
-        return nameFromPath(URL(filePath: path).standardizedFileURL.path, home: home)
-    }
-
-    /// A worktree's `.git` is a file pointing into the repository it was
-    /// made from: "gitdir: /dev/notchlet/.git/worktrees/fix".
-    private static func repositoryName(at folder: URL) -> String? {
-        let git = folder.appending(path: ".git")
-        var isDirectory: ObjCBool = false
-        guard FileManager.default.fileExists(atPath: git.path, isDirectory: &isDirectory) else { return nil }
-        if !isDirectory.boolValue, let pointer = try? String(contentsOf: git, encoding: .utf8),
-           let inside = pointer.range(of: "/.git/worktrees/")
-        {
-            let repository = pointer[..<inside.lowerBound].split(separator: "/").last
-            return repository.map(String.init) ?? folder.lastPathComponent
-        }
-        return folder.lastPathComponent
+    static func resolve(_ path: String, home: String = Repository.homeDirectory) -> String? {
+        Repository.containing(path, home: home)?.name
+            ?? nameFromPath(URL(filePath: path).standardizedFileURL.path, home: home)
     }
 
     /// For a folder that is gone or was never a repository. Worktrees are

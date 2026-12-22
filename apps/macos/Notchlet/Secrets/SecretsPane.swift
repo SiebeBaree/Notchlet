@@ -22,6 +22,7 @@ struct SecretsPane: View {
                     .font(.system(size: 15, weight: .semibold))
                     .foregroundStyle(.white)
                 previewLine(finding)
+                gitLine(finding)
                 actions(finding, pending: pending)
             }
         }
@@ -56,6 +57,30 @@ struct SecretsPane: View {
             .padding(.vertical, 8)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(.white.opacity(0.06), in: .rect(cornerRadius: 6))
+    }
+
+    @ViewBuilder
+    private func gitLine(_ finding: SecretFinding) -> some View {
+        switch finding.git {
+        case let .found(file, others):
+            Text("Also in git: \(file)\(others > 0 ? " and \(others) more" : "")")
+                .font(.system(size: 11))
+                .foregroundStyle(NotchPalette.pace(.early))
+                .lineLimit(1)
+                .truncationMode(.middle)
+        case .notFound:
+            Text("Not in the latest commit")
+                .font(.system(size: 11))
+                .foregroundStyle(.white.opacity(0.55))
+        case .needsAccess:
+            let isChecking = scanner.checkingGitID == finding.id
+            HoverTextButton(isChecking ? "Looking in git" : "Check if it is also in git") {
+                scanner.checkGit(finding.id)
+            }
+            .disabled(isChecking)
+        case .impossible, nil:
+            EmptyView()
+        }
     }
 
     /// Reporting needs analytics on to go anywhere, so the button only
