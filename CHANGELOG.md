@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.0.0
 
 - Choose which limits the main view shows. Open Main view in settings, click a
   limit to add or remove it and drag to put them in order. Up to eight fit, so
