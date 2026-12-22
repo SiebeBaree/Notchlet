@@ -8,7 +8,7 @@
 Hover the notch to see how much of your Claude Code, Codex, OpenCode and Antigravity limits is left, and what you used and spent over the past year. It also tells you when a limit passes a mark you set, when an agent is waiting on you, and when a key leaked into a chat.</p>
 
 <p>
-<a href="https://github.com/SiebeBaree/Notchlet/actions/workflows/ci.yml"><img src="https://github.com/SiebeBaree/Notchlet/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+<a href="https://github.com/SiebeBaree/Notchlet/actions/workflows/macos.yml"><img src="https://github.com/SiebeBaree/Notchlet/actions/workflows/macos.yml/badge.svg" alt="CI"></a>
 <img src="https://img.shields.io/badge/macOS-14%2B-lightgrey" alt="macOS 14+">
 <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT license"></a>
 </p>
