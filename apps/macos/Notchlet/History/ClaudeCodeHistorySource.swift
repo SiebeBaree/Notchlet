@@ -52,7 +52,7 @@ nonisolated enum ClaudeCodeLogParser: LogLineParser {
         )
         return UsageEvent(
             id: message.id ?? record.requestId,
-            model: message.model.map { usage.speed == "fast" ? $0 + "-fast" : $0 },
+            model: message.model.map { usage.speed == "fast" ? ModelPrices.normalize($0) + "-fast" : $0 },
             timestamp: timestamp,
             tokens: tokens,
             reportedCost: record.costUSD

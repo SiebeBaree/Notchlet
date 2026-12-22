@@ -28,9 +28,11 @@ struct ClaudeCodeHistorySourceTests {
         #expect(event.reportedCost == nil)
     }
 
-    @Test func fastModeNamesTheModel() throws {
-        let fast = assistantLine.replacingOccurrences(of: #""speed":"standard""#, with: #""speed":"fast""#)
-        #expect(try #require(parse(fast)).model == "claude-fable-5-1-fast")
+    @Test(arguments: ["claude-opus-5-6", "claude-opus-5-6-20261221"])
+    func fastModeNamesTheModel(model: String) throws {
+        let fast = assistantLine.replacingOccurrences(of: "claude-fable-5-1", with: model)
+            .replacingOccurrences(of: #""speed":"standard""#, with: #""speed":"fast""#)
+        #expect(try #require(parse(fast)).model == "claude-opus-5-6-fast")
     }
 
     @Test func legacyCacheCreationCountsAsFiveMinute() throws {
