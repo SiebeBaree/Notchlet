@@ -21,6 +21,14 @@ enum NotchGeometry {
     /// Room for the card to animate out of the notch.
     static let panelSize = CGSize(width: 640, height: 460)
 
+    /// The open notch. Up to four gauges fit the usual width, each one more
+    /// makes it wider until the panel is full.
+    static func expandedWidth(notchSize: CGSize, gauges: Int) -> CGFloat {
+        let usual = max(notchSize.width + 220, 430)
+        guard gauges > 4 else { return usual }
+        return min(max(usual, 40 + 96 * CGFloat(gauges)), panelSize.width - 2 * notchTopCornerRadius - 8)
+    }
+
     /// Exactly the silhouette including its fillets, plus the wait line's
     /// growth. The window shrinks to this when closed so cursor movement
     /// anywhere else never reaches the app.

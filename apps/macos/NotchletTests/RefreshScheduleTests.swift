@@ -18,6 +18,21 @@ struct RefreshScheduleTests {
         #expect(schedule.nextDue(interval: 60) == start.addingTimeInterval(60))
     }
 
+    @Test func aLimitThatResetsPullsTheFetchForwardOnce() {
+        var schedule = RefreshSchedule()
+        schedule.recordAttempt(now: start)
+        schedule.recordSuccess()
+        let reset = start.addingTimeInterval(100)
+        #expect(schedule.nextDue(interval: 600, resets: [reset]) == start.addingTimeInterval(130))
+        #expect(schedule.nextDue(interval: 600, floor: 300, resets: [reset]) == start.addingTimeInterval(300))
+        // Still in the snapshot after the fetch that followed it.
+        schedule.recordAttempt(now: start.addingTimeInterval(130))
+        #expect(schedule.nextDue(interval: 600, resets: [reset]) == start.addingTimeInterval(730))
+        schedule.recordRateLimit(retryAfter: 900, now: start.addingTimeInterval(130))
+        #expect(schedule.nextDue(interval: 600, resets: [start.addingTimeInterval(200)])
+            == start.addingTimeInterval(1030))
+    }
+
     @Test func minimumSpacingAlwaysHolds() {
         var schedule = RefreshSchedule()
         schedule.recordAttempt(now: start)

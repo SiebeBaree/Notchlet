@@ -8,6 +8,8 @@ import Foundation
 struct RefreshSchedule: Codable {
     static let minSpacing: TimeInterval = 30
     static let errorRetryDelay: TimeInterval = 120
+    /// An endpoint takes a moment to notice its own reset.
+    static let resetGrace: TimeInterval = 30
     /// Per consecutive 429 without a Retry-After.
     static let rateLimitDelays: [TimeInterval] = [300, 600, 1200, 1800]
 
@@ -20,10 +22,13 @@ struct RefreshSchedule: Codable {
     var isRateLimited: Bool { rateLimitStreak > 0 }
 
     /// `floor` is the provider's minimum spacing, held over error retries
-    /// and a restored connection too.
-    func nextDue(interval: TimeInterval, floor: TimeInterval = 0) -> Date {
+    /// and a restored connection too. `resets` are the limits' reset times:
+    /// one that passes makes the numbers wrong before the interval is over.
+    func nextDue(interval: TimeInterval, floor: TimeInterval = 0, resets: [Date] = []) -> Date {
         guard let lastAttemptAt else { return .distantPast }
-        let scheduled = retryAt ?? lastAttemptAt.addingTimeInterval(interval)
+        let afterReset = resets.map { $0.addingTimeInterval(Self.resetGrace) }.filter { $0 > lastAttemptAt }.min()
+        let scheduled = retryAt
+            ?? min(lastAttemptAt.addingTimeInterval(interval), afterReset ?? .distantFuture)
         return max(scheduled, lastAttemptAt.addingTimeInterval(max(Self.minSpacing, floor)))
     }
 

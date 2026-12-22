@@ -13,6 +13,8 @@ final class UsageStore {
         case notAvailable(AuthProblem)
         case rateLimited
         case error
+        /// Failed too, and the provider's status page says why.
+        case down
 
         var analyticsName: String {
             switch self {
@@ -20,6 +22,7 @@ final class UsageStore {
             case .notAvailable: "not_available"
             case .rateLimited: "rate_limited"
             case .error: "error"
+            case .down: "down"
             }
         }
     }
@@ -41,6 +44,7 @@ final class UsageStore {
     /// same key. Unknown values fall back to 10.
     static let intervalDefaultsKey = "refreshIntervalMinutes"
     static let intervalChoicesMinutes = [3, 5, 10, 15, 30]
+    private static let mainViewDefaultsKey = "mainView"
 
     /// Poll interval while the panel is open, and the age past which opening
     /// it triggers an immediate refetch.
@@ -52,6 +56,13 @@ final class UsageStore {
     /// choice always wins. Disabled providers keep their entry but are
     /// neither polled nor shown.
     private var providerEnabled: [String: Bool]
+    /// Nil until someone changes which limits the main view shows.
+    var mainView: MainViewLayout? {
+        didSet {
+            defaults.set(mainView.flatMap { try? JSONEncoder().encode($0) }, forKey: Self.mainViewDefaultsKey)
+        }
+    }
+
     /// Whether the user has the notch open, not a notification holding it.
     private(set) var isPanelOpen = false
     /// Providers with a request in flight, for the refresh button.
@@ -72,6 +83,8 @@ final class UsageStore {
     init(providers: [any UsageProvider], defaults: UserDefaults = .standard) {
         self.defaults = defaults
         entries = providers.map { Self.entry(for: $0, defaults: defaults) }
+        mainView = defaults.data(forKey: Self.mainViewDefaultsKey)
+            .flatMap { try? JSONDecoder().decode(MainViewLayout.self, from: $0) }
         // Stored choices first, then installed CLIs fill the remaining slots
         // in registration order.
         var enabled: [String: Bool] = [:]
@@ -196,6 +209,11 @@ final class UsageStore {
         }
         providerEnabled[providerID] = enabled
         defaults.set(enabled, forKey: Self.enabledDefaultsKey(providerID))
+        // Someone who turns a provider on wants to see it, whatever they
+        // hid before.
+        if enabled, mainView?.providerIDs.remove(providerID) != nil {
+            mainView?.limits.removeAll { $0.providerID == providerID }
+        }
         if !enabled {
             cycle?.cancel()
             maintenance?.cancel()
@@ -322,7 +340,10 @@ final class UsageStore {
     }
 
     private func nextDue(_ entry: Entry) -> Date {
-        entry.schedule.nextDue(interval: pollInterval, floor: entry.provider.minimumInterval)
+        entry.schedule.nextDue(
+            interval: pollInterval, floor: entry.provider.minimumInterval,
+            resets: entry.snapshot?.windows.compactMap(\.resetsAt) ?? []
+        )
     }
 
     private func timeUntilNextDue() -> TimeInterval? {
@@ -364,7 +385,7 @@ final class UsageStore {
                     } catch let error as URLError where error.code == .cancelled {
                         return (id, .cancelled)
                     } catch {
-                        return (id, .failed)
+                        return await (id, .failed(isDown: provider.statusPage?.reportsOutage() ?? false))
                     }
                 }
             }
@@ -381,7 +402,7 @@ final class UsageStore {
         case success(UsageSnapshot)
         case notAvailable(AuthProblem)
         case rateLimited(retryAfter: TimeInterval?)
-        case failed
+        case failed(isDown: Bool)
         /// Sleep or a disabled provider, not a provider fault.
         case cancelled
     }
@@ -404,9 +425,9 @@ final class UsageStore {
         case let .rateLimited(retryAfter):
             entries[index].schedule.recordRateLimit(retryAfter: retryAfter)
             transition(at: index, to: .rateLimited)
-        case .failed:
+        case let .failed(isDown):
             entries[index].schedule.recordError()
-            transition(at: index, to: .error)
+            transition(at: index, to: isDown ? .down : .error)
         case .cancelled:
             // No state change and no backoff; the recorded attempt still
             // holds the 30s spacing.

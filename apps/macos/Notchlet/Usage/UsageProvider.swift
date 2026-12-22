@@ -29,6 +29,7 @@ protocol UsageProvider: Sendable {
     var kind: String { get }
     /// Set for a CLI that can hold several logins, each in its own folder.
     var account: ProviderAccount? { get }
+    var statusPage: StatusPage? { get }
 
     func fetchUsage() async throws -> UsageSnapshot
     /// Called only when the user explicitly retries or changes sign-in settings.
@@ -43,6 +44,7 @@ extension UsageProvider {
     var setup: AnyHashable? { nil }
     var kind: String { id }
     var account: ProviderAccount? { nil }
+    var statusPage: StatusPage? { nil }
 }
 
 /// An endpoint-backed provider: the URL, the headers per auth option and

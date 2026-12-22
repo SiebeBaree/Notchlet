@@ -71,7 +71,7 @@ enum UsageCopy {
         case .ok:
             guard let option else { return "Signed in" }
             return option.secretName.map { "Using the pasted \($0)" } ?? "Using \(option.label)"
-        case .notAvailable, .rateLimited, .error:
+        case .notAvailable, .rateLimited, .error, .down:
             return pendingStatus(state: state, signInHint: signInHint, retryAt: retryAt, now: now).detail
         }
     }
@@ -112,6 +112,8 @@ enum UsageCopy {
             return ("Rate limited", "Rate limited, retrying \(retryText(retryAt, now: now))")
         case .error:
             return ("Request failed", "Request failed, retrying \(retryText(retryAt, now: now))")
+        case .down:
+            return ("Down", "Down, says its status page. Retrying \(retryText(retryAt, now: now))")
         }
     }
 

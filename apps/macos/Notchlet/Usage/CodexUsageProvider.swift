@@ -28,6 +28,7 @@ struct CodexUsageProvider: HTTPUsageProvider {
     /// after launch.
     var setup: AnyHashable? { codexAccount }
     var account: ProviderAccount? { codexAccount.account }
+    let statusPage: StatusPage? = .openAI
 
     init(account: CodexAccount = .default) {
         codexAccount = account

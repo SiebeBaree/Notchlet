@@ -18,6 +18,7 @@ struct NotchSettingsView: View {
     let scanner: SecretScanner
     let alerts: UsageAlerts
     let waits: AgentWaits
+    let editMainView: () -> Void
 
     /// The keys Analytics, SecretScanner and UsageStore read.
     @AppStorage("analyticsOptOut") private var analyticsOptOut = false
@@ -38,7 +39,8 @@ struct NotchSettingsView: View {
         updater: UpdateController,
         scanner: SecretScanner,
         alerts: UsageAlerts,
-        waits: AgentWaits
+        waits: AgentWaits,
+        editMainView: @escaping () -> Void
     ) {
         self.store = store
         self.history = history
@@ -46,6 +48,7 @@ struct NotchSettingsView: View {
         self.scanner = scanner
         self.alerts = alerts
         self.waits = waits
+        self.editMainView = editMainView
         _autoChecksForUpdates = State(initialValue: updater.automaticallyChecksForUpdates)
     }
 
@@ -120,6 +123,7 @@ struct NotchSettingsView: View {
     private var mainPage: some View {
         VStack(alignment: .leading, spacing: 10) {
             linkRow("Providers") { show(.providers) }
+            linkRow("Main view", action: editMainView)
             linkRow("Alerts") { show(.alerts) }
             ToggleRow(
                 label: "Start at login",

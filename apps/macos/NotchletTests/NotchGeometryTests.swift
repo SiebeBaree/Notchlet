@@ -37,6 +37,17 @@ struct NotchGeometryTests {
         #expect(collapsed.maxY == expanded.maxY)
     }
 
+    @Test func openNotchWidensFromTheFifthGaugeAndStaysInsideThePanel() {
+        let notch = CGSize(width: 200, height: 32)
+        let widths = (0 ... MainViewLayout.maxLimits).map {
+            NotchGeometry.expandedWidth(notchSize: notch, gauges: $0)
+        }
+        #expect(widths[...4].allSatisfy { $0 == 430 })
+        #expect(widths[5] > 430)
+        #expect(widths == widths.sorted())
+        #expect(widths[8] + 2 * NotchGeometry.notchTopCornerRadius <= NotchGeometry.panelSize.width)
+    }
+
     @Test func waitingNotchGrowsOnThreeSidesAndKeepsItsCenter() {
         let screen = CGRect(x: 0, y: 0, width: 3456, height: 2234)
         let notch = CGSize(width: 200, height: 32)

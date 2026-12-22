@@ -36,6 +36,7 @@ struct ClaudeCodeUsageProvider: HTTPUsageProvider {
     /// folder can change after launch.
     var setup: AnyHashable? { claudeAccount }
     var account: ProviderAccount? { claudeAccount.account }
+    let statusPage: StatusPage? = .claude
 
     /// A found account is signed in by definition; the default one counts
     /// as soon as Claude Code or Claude Desktop has been used.
