@@ -13,7 +13,6 @@ Run these from `apps/macos`.
 xcodebuild build -scheme Notchlet -destination 'platform=macOS'
 xcodebuild test -scheme Notchlet -destination 'platform=macOS'   # Swift Testing
 swiftformat .                                                    # CI lints with swiftformat --lint .
-./Scripts/measure-idle.py 10 Notchlet                            # what running apps cost over 10 minutes
 ```
 
 ## Rules
