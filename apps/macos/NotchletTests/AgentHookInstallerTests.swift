@@ -59,12 +59,12 @@ struct AgentHookInstallerTests {
         #expect(!FileManager.default.fileExists(atPath: installer.scriptURL.path))
     }
 
-    @Test func codexCursorAndOpenCodeFiles() throws {
+    @Test func codexAndOpenCodeFiles() throws {
         let home = try makeHome()
         defer { try? FileManager.default.removeItem(at: home) }
         let installer = AgentHookInstaller(home: home)
 
-        installer.install([.codex, .cursor, .opencode])
+        installer.install([.codex, .opencode])
 
         let codex = try json(at: installer.configURL(for: .codex))
         let codexHooks = try #require(codex["hooks"] as? [String: Any])
@@ -72,11 +72,6 @@ struct AgentHookInstallerTests {
         let codexEntry = try #require(((codexHooks["Stop"] as? [[String: Any]])?.first?["hooks"] as? [[String: Any]])?
             .first)
         #expect(codexEntry["async"] == nil)
-
-        let cursor = try json(at: installer.configURL(for: .cursor))
-        #expect(cursor["version"] as? Int == 1)
-        let cursorStop = try #require((cursor["hooks"] as? [String: Any])?["stop"] as? [[String: Any]])
-        #expect(cursorStop.first?["command"] as? String == "\(installer.scriptURL.path) cursor")
 
         let plugin = try String(contentsOf: installer.configURL(for: .opencode), encoding: .utf8)
         #expect(plugin.contains("session.idle"))
@@ -141,7 +136,42 @@ struct AgentHookInstallerTests {
         installer.remove()
 
         #expect(!FileManager.default.fileExists(atPath: installer.configURL(for: .codex).path))
-        #expect(!FileManager.default.fileExists(atPath: installer.configURL(for: .cursor).path))
+    }
+
+    @Test func theHooksOlderVersionsPutInCursorAreTakenOut() throws {
+        let home = try makeHome()
+        defer { try? FileManager.default.removeItem(at: home) }
+        let installer = AgentHookInstaller(home: home)
+        let hooks = installer.cursorHooksURL
+        try FileManager.default.createDirectory(
+            at: hooks.deletingLastPathComponent(),
+            withIntermediateDirectories: true
+        )
+        try JSONSerialization.data(withJSONObject: ["version": 1, "hooks": [
+            "stop": [["command": "say done"], ["command": "\(installer.scriptURL.path) cursor"]],
+            "sessionEnd": [["command": "\(installer.scriptURL.path) cursor"]],
+        ]]).write(to: hooks)
+
+        installer.install([.claudeCode])
+
+        let left = try #require(try json(at: hooks)["hooks"] as? [String: Any])
+        #expect(Set(left.keys) == ["stop"])
+        #expect((left["stop"] as? [[String: Any]])?.compactMap { $0["command"] as? String } == ["say done"])
+    }
+
+    @Test func aFileThatNeedsNoChangeIsNotRewritten() throws {
+        let home = try makeHome()
+        defer { try? FileManager.default.removeItem(at: home) }
+        let installer = AgentHookInstaller(home: home)
+        let settings = installer.configURL(for: .claudeCode)
+        installer.install([.claudeCode])
+        // Compact, so a rewrite would show in the bytes.
+        let compact = try JSONSerialization.data(withJSONObject: json(at: settings))
+        try compact.write(to: settings)
+
+        installer.install([.claudeCode])
+
+        #expect(try Data(contentsOf: settings) == compact)
     }
 
     @Test func everyClaudeAccountGetsTheHooksAndLosesThemAgain() throws {

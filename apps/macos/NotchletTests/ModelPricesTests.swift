@@ -154,65 +154,6 @@ struct ModelPricesTests {
         ))
     }
 
-    @Test(arguments: [
-        ("Grok 4.5", 2.0, 6.0, 0.5),
-        ("Grok 4.5 (Fast)", 4.0, 18.0, 1.0),
-        ("Grok 4.6", 2.0, 6.0, 0.5),
-        ("Grok 4.6 (Fast)", 4.0, 12.0, 1.0),
-        ("grok-4.7-high", 2.0, 6.0, 0.5),
-        ("grok-4.7-xhigh-fast", 4.0, 12.0, 1.0),
-        ("Grok 4.7 500k", 4.0, 12.0, 1.0),
-        ("Grok 4.7 500k (Fast)", 6.0, 18.0, 1.5),
-        ("DeepSeek V4.1 Flash 1017", 0.3, 1.2, 0.006),
-        ("Gemini 2.5 Flash", 0.3, 2.5, 0.03),
-        ("Gemini 3 Flash", 0.5, 3.0, 0.05),
-        ("Gemini 3 Pro", 2.0, 12.0, 0.2),
-        ("Gemini 3.1 Pro", 2.0, 12.0, 0.2),
-        ("Gemini 3.6 Flash", 1.5, 7.5, 0.15),
-        ("Gemini 3.7 Flash", 0.75, 3.75, 0.075),
-        ("gemini-3.8-flash-high", 0.75, 3.75, 0.075),
-        ("Gemini 4 Argon", 2.0, 10.0, 0.1),
-        ("Gemini 4 Carbon", 2.0, 10.0, 0.1),
-        ("Gemini 4 Hydrogen", 1.5, 7.5, 0.075),
-        ("Gemini 4 Neon", 3.0, 15.0, 0.15),
-        ("Gemini Helium", 1.5, 7.5, 0.075),
-        ("GLM 5.2", 1.4, 4.4, 0.26),
-        ("GLM 5.3", 1.4, 4.4, 0.26),
-        ("GLM 5.3 Flash", 0.15, 0.5, 0.029),
-        ("Kimi K2.7 Code", 0.95, 4.0, 0.19),
-        ("Kimi K3", 3.0, 15.0, 0.3),
-        ("muse-spark-1.3-minimal", 1.25, 4.25, 0.15),
-        ("Muse Spark 1.3 Extra High", 1.25, 4.25, 0.15),
-        ("Muse Ember 1.1", 0.0, 0.0, 0.0),
-        ("Muse Wonder", 4.0, 20.0, 0.2),
-    ])
-    func cursorRatesMatchItsPublishedTable(label: String, input: Double, output: Double, read: Double) throws {
-        let model = CursorModelNames.canonical(label)
-        let price = try #require(ModelPrices.price(for: model, providerID: "cursor"))
-        #expect(price == ModelPrice(
-            input: input,
-            output: output,
-            cacheRead: read,
-            cacheWrite5m: input,
-            cacheWrite1h: input
-        ))
-    }
-
-    @Test func cursorPricesDoNotLeakIntoOtherProviders() throws {
-        let day = try #require(DayKey("2026-10-07"))
-        let cursor = DailyUsage(day: day, providerID: "cursor", model: "gemini-3.6-flash",
-                                requests: 1, tokens: TokenCount(output: 1_000_000))
-        let openCode = DailyUsage(day: day, providerID: "opencode", model: "google/gemini-3.6-flash",
-                                  requests: 1, tokens: TokenCount(output: 1_000_000))
-        var reported = cursor
-        reported.reportedCost = 1.25
-
-        #expect(ModelPrices.cost(of: cursor) == 7.5)
-        #expect(ModelPrices.cost(of: openCode) == 3.75)
-        #expect(ModelPrices.cost(of: reported) == 1.25)
-        #expect(ModelPrices.price(for: "muse-spark-1.3", providerID: "opencode") == nil)
-    }
-
     @Test(arguments: ["claude-opus-5-5", "anthropic/claude-opus-5-5[1m]", "claude-opus-5-5-20260922"])
     func opus55HasDiscountedCacheReads(model: String) throws {
         let price = try #require(ModelPrices.price(for: model))
@@ -276,11 +217,6 @@ struct ModelPricesTests {
         after.day = try #require(DayKey("2027-03-01"))
         #expect(ModelPrices.cost(of: before) == 30)
         #expect(ModelPrices.cost(of: after) == 60)
-
-        let cursor = try DailyUsage(day: #require(DayKey("2026-12-01")), providerID: "cursor",
-                                    model: "gemini-3.6-flash", requests: 1,
-                                    tokens: TokenCount(output: 1_000_000))
-        #expect(ModelPrices.cost(of: cursor) == 7.5)
     }
 
     @Test func openCodeGoModelsArePriced() throws {
@@ -307,7 +243,6 @@ struct ModelPricesTests {
         #expect(ModelPrices.price(for: "gpt-5.7-mini") == nil)
         #expect(ModelPrices.price(for: "gpt-6.1-mini") == nil)
         #expect(ModelPrices.price(for: "claude-haiku-6") == nil)
-        #expect(ModelPrices.price(for: "grok-4.8", providerID: "cursor") == nil)
         #expect(ModelPrices.price(for: "") == nil)
     }
 

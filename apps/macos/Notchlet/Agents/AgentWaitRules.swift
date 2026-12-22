@@ -43,7 +43,7 @@ nonisolated enum AgentWaitRules {
     }
 
     /// `provider pid bundleid\n{json}`. Cursor also runs the hooks it finds
-    /// in Claude Code's settings, so the payload has the final say.
+    /// in Claude Code's settings; those are not Claude Code's agents.
     static func parse(_ data: Data) -> AgentHookMessage? {
         guard let newline = data.firstIndex(of: UInt8(ascii: "\n")),
               let header = String(data: data[data.startIndex ..< newline], encoding: .utf8)
@@ -53,7 +53,7 @@ nonisolated enum AgentWaitRules {
         let body = data[data.index(after: newline)...]
         guard let payload = try? JSONSerialization.jsonObject(with: body) as? [String: Any] else { return nil }
         let bundleID = fields.count > 2 ? String(fields[2]).trimmingCharacters(in: .whitespaces) : ""
-        guard let provider = resolveProvider(tag: String(fields[0]), payload: payload),
+        guard payload["cursor_version"] == nil, let provider = AgentCLI(rawValue: String(fields[0])),
               let sessionID = sessionID(provider: provider, payload: payload)
         else { return nil }
         return AgentHookMessage(
@@ -65,14 +65,8 @@ nonisolated enum AgentWaitRules {
         )
     }
 
-    static func resolveProvider(tag: String, payload: [String: Any]) -> AgentCLI? {
-        payload["cursor_version"] != nil ? .cursor : AgentCLI(rawValue: tag)
-    }
-
     static func sessionID(provider: AgentCLI, payload: [String: Any]) -> String? {
         switch provider {
-        case .cursor:
-            payload["conversation_id"] as? String
         case .opencode:
             (payload["properties"] as? [String: Any])?["sessionID"] as? String
         case .claudeCode, .codex:
@@ -99,12 +93,6 @@ nonisolated enum AgentWaitRules {
             // whether a prompt will reach the user. It cannot signal a wait.
             case "PermissionRequest": return .ignore
             case "UserPromptSubmit", "SessionEnd", "Interrupt": return .clear
-            default: return .ignore
-            }
-        case .cursor:
-            switch event {
-            case "stop": return payload["status"] as? String == "completed" ? .wait(.finished) : .clear
-            case "beforeSubmitPrompt", "sessionEnd": return .clear
             default: return .ignore
             }
         case .opencode:

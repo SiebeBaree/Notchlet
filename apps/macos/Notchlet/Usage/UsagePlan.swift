@@ -49,17 +49,4 @@ nonisolated struct UsagePlan: Codable, Equatable, Sendable {
         default: nil
         }
     }
-
-    /// The `membershipType` in Cursor's usage response.
-    static func cursor(membershipType: String?) -> UsagePlan? {
-        switch membershipType?.lowercased().replacingOccurrences(of: "-", with: "_") {
-        case "pro": UsagePlan(name: "Cursor Pro", monthlyPrice: 20)
-        case "pro_plus", "proplus": UsagePlan(name: "Cursor Pro+", monthlyPrice: 60)
-        case "ultra": UsagePlan(name: "Cursor Ultra", monthlyPrice: 200)
-        case "free", "free_trial": UsagePlan(name: "Cursor Free", monthlyPrice: nil)
-        case "team", "teams": UsagePlan(name: "Cursor Teams", monthlyPrice: nil)
-        case "enterprise": UsagePlan(name: "Cursor Enterprise", monthlyPrice: nil)
-        default: nil
-        }
-    }
 }

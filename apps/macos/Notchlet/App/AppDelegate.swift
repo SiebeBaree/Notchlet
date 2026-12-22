@@ -50,6 +50,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         connectivity.start(queue: DispatchQueue(label: "be.baree.Notchlet.connectivity", qos: .utility))
         LoginItem.seedIfNeeded()
+        Task { await PastedSecrets.removeRetired() }
         Analytics.bootstrap()
         Analytics.beatIfNewDay()
         #if DEBUG
@@ -67,7 +68,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let store = UsageStore(providers: [
             claude[0],
             codex[0],
-            CursorUsageProvider(),
             OpenCodeUsageProvider(),
             AntigravityUsageProvider(),
         ])

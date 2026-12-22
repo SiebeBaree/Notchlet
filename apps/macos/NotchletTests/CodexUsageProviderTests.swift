@@ -80,7 +80,7 @@ struct CredentialSupportTests {
 
     @Test func keychainNamesThatWouldBreakTheQuotingAreRefused() {
         #expect(CredentialSupport.isPlainKeychainName("Claude Code-credentials"))
-        #expect(CredentialSupport.isPlainKeychainName("cursor.token"))
+        #expect(CredentialSupport.isPlainKeychainName("opencode.token"))
         #expect(!CredentialSupport.isPlainKeychainName(""))
         #expect(!CredentialSupport.isPlainKeychainName("a\"b"))
         #expect(!CredentialSupport.isPlainKeychainName("a\\b"))

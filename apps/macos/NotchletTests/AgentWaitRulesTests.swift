@@ -54,26 +54,12 @@ struct AgentWaitRulesTests {
         #expect(effect("PreToolUse") == .ignore)
     }
 
-    @Test func cursorStopOnlyWhenCompleted() {
-        let done = message("cursor", json: """
-        {"conversation_id":"c1","hook_event_name":"stop","status":"completed","loop_count":0,"cursor_version":"1.9"}
-        """)
-        #expect(done?.sessionID == "c1")
-        #expect(done?.effect == .wait(.finished))
-        let aborted = message("cursor", json: #"{"conversation_id":"c1","hook_event_name":"stop","status":"aborted"}"#)
-        #expect(aborted?.effect == .clear)
-        let prompt = message("cursor", json: #"{"conversation_id":"c1","hook_event_name":"beforeSubmitPrompt"}"#)
-        #expect(prompt?.effect == .clear)
-    }
-
-    @Test func cursorRunningClaudeHooksIsStillCursor() {
+    @Test func cursorRunningClaudesHooksIsIgnored() {
         // Cursor reads Claude Code's settings.json hooks and fires them
-        // with its own payload, so the script's tag would say claude-code.
-        let parsed = message("claude-code", json: """
-        {"conversation_id":"c9","hook_event_name":"stop","status":"completed","cursor_version":"1.9"}
-        """)
-        #expect(parsed?.provider == .cursor)
-        #expect(parsed?.sessionID == "c9")
+        // with its own payload, so the script's tag says claude-code.
+        #expect(message("claude-code", json: """
+        {"conversation_id":"c9","session_id":"c9","hook_event_name":"Stop","cursor_version":"1.9"}
+        """) == nil)
     }
 
     @Test func opencodeEvents() {

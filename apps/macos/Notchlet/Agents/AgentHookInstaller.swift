@@ -2,10 +2,10 @@ import Foundation
 
 /// Writes the hook script into each CLI's own hook config and takes exactly
 /// those entries out again. Claude Code and Codex share one JSON shape,
-/// Cursor has a flat list per event, OpenCode loads a plugin file. A file
-/// that does not parse is left alone. Every Claude and Codex account has
-/// its own hook file in its folder; `claudeConfigDirs` and `codexHomes` are
-/// the ones beside `~/.claude` and `~/.codex`.
+/// OpenCode loads a plugin file. A file that does not parse is left alone.
+/// Every Claude and Codex account has its own hook file in its folder;
+/// `claudeConfigDirs` and `codexHomes` are the ones beside `~/.claude` and
+/// `~/.codex`.
 struct AgentHookInstaller {
     /// Tests point this at a temp directory.
     var home = FileManager.default.homeDirectoryForCurrentUser
@@ -51,6 +51,7 @@ struct AgentHookInstaller {
             NSLog("Notchlet: could not write the hook script: \(error)")
             return
         }
+        removeCursorHooks()
         for target in targets {
             do {
                 try apply(target, install: true)
@@ -97,8 +98,21 @@ struct AgentHookInstaller {
                 NSLog("Notchlet: could not unhook \(dir.path): \(error)")
             }
         }
+        removeCursorHooks()
         try? FileManager.default.removeItem(at: scriptURL)
     }
+
+    /// Notchlet up to 0.9.2 also hooked into Cursor. Without this, Cursor
+    /// would run the script after every turn for good.
+    private func removeCursorHooks() {
+        do {
+            try edit(cursorHooksURL, events: ["stop", "beforeSubmitPrompt", "sessionEnd"], entry: nil)
+        } catch {
+            NSLog("Notchlet: could not unhook Cursor: \(error)")
+        }
+    }
+
+    var cursorHooksURL: URL { home.appending(path: ".cursor/hooks.json") }
 
     static func claudeSettingsURL(in configDir: URL) -> URL {
         configDir.appending(path: "settings.json")
@@ -112,7 +126,6 @@ struct AgentHookInstaller {
         switch target {
         case .claudeCode: Self.claudeSettingsURL(in: home.appending(path: ".claude"))
         case .codex: Self.codexHooksURL(in: home.appending(path: ".codex"))
-        case .cursor: home.appending(path: ".cursor/hooks.json")
         case .opencode: home.appending(path: ".config/opencode/plugins/notchlet.js")
         }
     }
@@ -137,10 +150,6 @@ struct AgentHookInstaller {
             try editClaudeSettings(url, install: install)
         case .codex:
             try editCodexHooks(url, install: install)
-        case .cursor:
-            try edit(url, install: install, events: ["stop", "beforeSubmitPrompt", "sessionEnd"], version: 1) {
-                ["command": command(for: target)]
-            }
         }
     }
 
@@ -149,25 +158,29 @@ struct AgentHookInstaller {
     private func editCodexHooks(_ url: URL, install: Bool) throws {
         try edit(
             url,
-            install: install,
             events: ["Stop", "UserPromptSubmit", "SessionEnd", "Interrupt"],
-            removingEvents: ["PermissionRequest"]
-        ) {
-            ["hooks": [["type": "command", "command": command(for: .codex), "timeout": 5]]]
-        }
+            retiredEvents: ["PermissionRequest"],
+            entry: install
+                ? ["hooks": [["type": "command", "command": command(for: .codex), "timeout": 5]]]
+                : nil
+        )
     }
 
     private func editClaudeSettings(_ url: URL, install: Bool) throws {
-        try edit(url, install: install, events: ["Stop", "Notification", "UserPromptSubmit", "SessionEnd"]) {
-            ["hooks": [["type": "command", "command": command(for: .claudeCode), "async": true, "timeout": 5]]]
-        }
+        try edit(
+            url,
+            events: ["Stop", "Notification", "UserPromptSubmit", "SessionEnd"],
+            entry: install
+                ? ["hooks": [["type": "command", "command": command(for: .claudeCode), "async": true, "timeout": 5]]]
+                : nil
+        )
     }
 
-    /// For each event, drops the entries that are Notchlet's and appends a
-    /// fresh one when installing. Every other key stays as it was.
+    /// For each event, drops the entries that are Notchlet's and appends
+    /// `entry`, unless it is nil or the event is retired. Every other key
+    /// stays as it was, and so does the file when nothing changed.
     private func edit(
-        _ url: URL, install: Bool, events: [String], removingEvents: [String] = [],
-        version: Int? = nil, entry: () -> [String: Any]
+        _ url: URL, events: [String], retiredEvents: [String] = [], entry: [String: Any]?
     ) throws {
         var root: [String: Any]
         if let data = try? Data(contentsOf: url) {
@@ -175,28 +188,25 @@ struct AgentHookInstaller {
                 throw CocoaError(.fileReadCorruptFile)
             }
             root = parsed
-        } else if install {
+        } else if entry != nil {
             root = [:]
         } else {
             return
         }
+        let original = root as NSDictionary
         var hooks = root["hooks"] as? [String: Any] ?? [:]
-        for event in events + removingEvents {
+        for event in events + retiredEvents {
             var entries = (hooks[event] as? [[String: Any]] ?? [])
                 .filter { !Self.isNotchlet($0, script: scriptURL.path) }
-            if install, !removingEvents.contains(event) {
-                entries.append(entry())
+            if let entry, !retiredEvents.contains(event) {
+                entries.append(entry)
             }
             hooks[event] = entries.isEmpty ? nil : entries
         }
-        if hooks.isEmpty, root["hooks"] == nil {
-            // Never existed and nothing to add: leave the file alone.
-        } else {
+        if !hooks.isEmpty || root["hooks"] != nil {
             root["hooks"] = hooks
         }
-        if let version, root["version"] == nil {
-            root["version"] = version
-        }
+        guard !original.isEqual(to: root) else { return }
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         let data = try JSONSerialization.data(
             withJSONObject: root, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
@@ -210,7 +220,7 @@ struct AgentHookInstaller {
     /// Its command, or every command in its group, is exactly the hook
     /// script with one of the provider tags.
     static func isNotchlet(_ entry: [String: Any], script: String) -> Bool {
-        let commands = Set(AgentCLI.allCases.map { "\(script) \($0.rawValue)" })
+        let commands = Set((AgentCLI.allCases.map(\.rawValue) + ["cursor"]).map { "\(script) \($0)" })
         if let command = entry["command"] as? String {
             return commands.contains(command)
         }

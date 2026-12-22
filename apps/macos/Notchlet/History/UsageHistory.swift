@@ -274,14 +274,12 @@ final class UsageHistory {
         lastIngestAt = .now
     }
 
-    /// Account-wide sources stay out of the file, or every Mac would add
-    /// the same usage again.
     private func tradeWithOtherMacs() async {
         let providers = store.entries.map {
             LocalProvider(id: $0.provider.id, kind: $0.provider.kind, account: $0.provider.account?.key)
         }
         let since = today.advanced(by: -OtherMacs.sharedDays, calendar: calendar)
-        let mine = providersWithHistory.filter { $0.history?.coversEveryMac == false }.flatMap { provider in
+        let mine = providersWithHistory.flatMap { provider in
             let rows = (histories[provider.id]?.rows ?? []).filter { $0.day >= since }
             return providers.first { $0.id == provider.id }.map { OtherMacs.rows(rows, of: $0) } ?? []
         }

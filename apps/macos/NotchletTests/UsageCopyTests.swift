@@ -124,9 +124,9 @@ struct UsageCopyTests {
     }
 
     @Test func noProviderTextListsTheCLIs() {
-        #expect(UsageCopy.noProviderText(names: ["Claude Code", "Codex", "Cursor"])
+        #expect(UsageCopy.noProviderText(names: ["Claude Code", "Codex", "OpenCode"])
             ==
-            "No coding agent found. Install Claude Code, Codex or Cursor, or turn one on under Providers in settings.")
+            "No coding agent found. Install Claude Code, Codex or OpenCode, or turn one on under Providers in settings.")
         #expect(UsageCopy.noProviderText(names: ["Codex"]).hasPrefix("No coding agent found. Install Codex,"))
     }
 

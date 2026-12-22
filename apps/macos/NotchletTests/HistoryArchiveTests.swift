@@ -52,14 +52,14 @@ struct HistoryArchiveTests {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         try Data(#"{"version":99,"providerID":"codex","rows":[]}"#.utf8)
             .write(to: directory.appending(path: "codex.json"))
-        try Data("nonsense".utf8).write(to: directory.appending(path: "cursor.json"))
+        try Data("nonsense".utf8).write(to: directory.appending(path: "opencode.json"))
 
         try Data(#"{"version":1,"providerID":"codex","rows":[]}"#.utf8)
             .write(to: directory.appending(path: "claude-code.json"))
 
         let store = HistoryArchiveStore(directory: directory)
         #expect(store.load("codex") == nil)
-        #expect(store.load("cursor") == nil)
+        #expect(store.load("opencode") == nil)
         #expect(store.load("claude-code") == nil)
     }
 }

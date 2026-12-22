@@ -60,8 +60,8 @@ struct UsageSnapshot: Codable, Equatable {
 
 nonisolated enum UsageDate {
     /// ISO 8601 with any fractional-second precision. `ISO8601DateFormatter`
-    /// refuses fractions unless they are exactly three digits, and endpoints
-    /// send three (Cursor) or six (Anthropic), so the fraction is stripped.
+    /// refuses fractions unless they are exactly three digits, and Anthropic
+    /// sends six, so the fraction is stripped.
     /// Runs once per log line during an ingest, hence no regular expression
     /// and one shared formatter (documented thread-safe).
     static func parse(_ string: String) -> Date? {

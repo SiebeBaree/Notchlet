@@ -4,7 +4,6 @@ import Foundation
 nonisolated enum AgentCLI: String, CaseIterable, Sendable {
     case claudeCode = "claude-code"
     case codex
-    case cursor
     case opencode
 }
 

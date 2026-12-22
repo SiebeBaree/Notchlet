@@ -1,7 +1,7 @@
 import Foundation
 
-/// Reading CLI credentials: home directory files, keychain items, Electron
-/// state databases and JWT claims.
+/// Reading CLI credentials: home directory files, keychain items and JWT
+/// claims. SQLite databases too, which only the history reads.
 enum CredentialSupport {
     /// Paths are relative to the home directory. Providers use this to tell
     /// whether their CLI is installed.
@@ -76,34 +76,16 @@ enum CredentialSupport {
         return exit.status == 0 || exit.status == itemNotFound
     }
 
-    /// One value from an Electron app's key-value state table, through
-    /// `/usr/bin/sqlite3` read-only so the app's database is never touched.
+    /// The JSON array `/usr/bin/sqlite3 -json` prints, empty when nothing
+    /// matches, nil when the database could not be read. Read-only, so the
+    /// app's database is never touched.
     ///
     /// With the app closed, a WAL-mode database has no `-shm` sidecar and a
     /// read-only connection cannot create one, so SQLite refuses to open
     /// it; the retry with `immutable=1` skips locking, which is safe exactly
-    /// when no `-wal` file exists. The value comes back as hex because the
-    /// shell truncates the UTF-16 blobs these stores sometimes hold at the
-    /// first NUL; dropping the NULs recovers the ASCII token either way.
-    static func sqliteValue(homePath: String, table: String, key: String) async -> String? {
-        guard homePathExists(homePath) else { return nil }
-        let path = homeURL(homePath)
-        let sql = "SELECT hex(value) FROM \(table) WHERE key = '\(key)' LIMIT 1;"
-        guard let output = await sqlite(path, sql: sql, options: ["-noheader"]) else { return nil }
-        let hex = String(decoding: output, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
-        let value = String(decoding: data(fromHex: hex).filter { $0 != 0 }, as: UTF8.self)
-        return value.isEmpty ? nil : value
-    }
-
-    /// The JSON array `sqlite3 -json` prints, empty when nothing matches,
-    /// nil when the database could not be read. Same opening rules as
-    /// `sqliteValue`.
+    /// when no `-wal` file exists.
     static func sqliteRows(path: URL, sql: String) async -> Data? {
-        await sqlite(path, sql: sql, options: ["-json"])
-    }
-
-    private static func sqlite(_ path: URL, sql: String, options extra: [String]) async -> Data? {
-        let options = ["-batch", "-readonly", "-cmd", ".timeout 1000"] + extra
+        let options = ["-batch", "-readonly", "-cmd", ".timeout 1000", "-json"]
         var output = await run(sqlite3, options + [path.path, sql])
         if output == nil, !FileManager.default.fileExists(atPath: path.path + "-wal"),
            let encoded = path.path.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed)

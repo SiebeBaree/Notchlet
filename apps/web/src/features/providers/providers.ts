@@ -91,39 +91,6 @@ export const providers: Provider[] = [
         ],
     },
     {
-        slug: "cursor",
-        name: "Cursor",
-        title: "Check your Cursor usage from the notch",
-        description:
-            "How to see how much of your Cursor monthly budget is left without opening the dashboard, in your Mac's notch with Notchlet.",
-        heading: "Check your Cursor usage.",
-        intro: "See your remaining Cursor budget from the notch, including the separate pools for Cursor models and other models. Reset times follow your billing cycle.",
-        builtIn: {
-            link: { href: "https://cursor.com/dashboard", label: "Open the Cursor dashboard" },
-            body: "The Usage tab shows your monthly usage and the separate model pools.",
-        },
-        windows: [
-            { name: "Monthly", body: "The blended headline the dashboard shows, reset with the billing cycle." },
-            { name: "Cursor models", body: "The pool for Cursor's own models, such as Composer." },
-            { name: "Other models", body: "The pool for third-party models." },
-        ],
-        signIn: "Notchlet uses your Cursor app login. If Cursor is not installed on this Mac, add a session token in Notchlet settings. Pasted tokens are stored in the macOS keychain.",
-        faq: [
-            {
-                q: "How do I check my Cursor usage?",
-                a: "The Usage tab on cursor.com/dashboard, or hover the notch with Notchlet installed.",
-            },
-            {
-                q: "Does Notchlet show on-demand spend?",
-                a: "No. The gauges show your included budget. Check the Cursor dashboard for on-demand charges.",
-            },
-            {
-                q: "Where does Cursor history come from?",
-                a: "From the dashboard's usage export, so it covers your whole account, not only this Mac.",
-            },
-        ],
-    },
-    {
         slug: "opencode",
         name: "OpenCode",
         title: "Check your OpenCode usage from the notch",

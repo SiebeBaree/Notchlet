@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Remove Cursor. Its gauges, history and settings are gone, and the first
+  launch takes Notchlet's hook out of Cursor and its pasted token out of the
+  keychain.
+
 ## 0.9.2
 
 - Add Opus 5.6 and Sonnet 5.6 pricing. Opus 5.6 includes Fast.
