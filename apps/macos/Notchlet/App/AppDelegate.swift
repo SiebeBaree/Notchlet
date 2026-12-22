@@ -12,6 +12,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let waits: AgentWaits
         let updater: UpdateController
         let shareController: ShareWindowController
+        let shortcut: OpenShortcut
         let notchController: NotchWindowController
     }
 
@@ -29,6 +30,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         services.store.reschedule()
         services.waits.start()
         services.notchController.showWindow(nil)
+        services.shortcut.start()
         NSWorkspace.shared.notificationCenter.addObserver(
             self,
             selector: #selector(didWake),
@@ -112,15 +114,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
         }
         let shareController = ShareWindowController(history: history, store: store)
+        let shortcut = OpenShortcut()
         let notchController = NotchWindowController(
-            store: store, history: history, updater: updater, scanner: scanner, alerts: alerts, waits: waits
+            store: store, history: history, updater: updater, scanner: scanner, alerts: alerts, waits: waits,
+            placement: NotchPlacement(), shortcut: shortcut
         ) { scope in
             Analytics.capture(.shareOpened(scope: scope.rawValue))
             shareController.show(scope: scope)
         }
         return Services(
             store: store, history: history, scanner: scanner, alerts: alerts, waits: waits,
-            updater: updater, shareController: shareController, notchController: notchController
+            updater: updater, shareController: shareController, shortcut: shortcut, notchController: notchController
         )
     }
 

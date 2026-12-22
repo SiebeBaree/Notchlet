@@ -18,6 +18,8 @@ struct NotchSettingsView: View {
     let scanner: SecretScanner
     let alerts: UsageAlerts
     let waits: AgentWaits
+    let placement: NotchPlacement
+    let shortcut: OpenShortcut
     let editMainView: () -> Void
 
     /// The keys Analytics, SecretScanner and UsageStore read.
@@ -40,6 +42,8 @@ struct NotchSettingsView: View {
         scanner: SecretScanner,
         alerts: UsageAlerts,
         waits: AgentWaits,
+        placement: NotchPlacement,
+        shortcut: OpenShortcut,
         editMainView: @escaping () -> Void
     ) {
         self.store = store
@@ -48,6 +52,8 @@ struct NotchSettingsView: View {
         self.scanner = scanner
         self.alerts = alerts
         self.waits = waits
+        self.placement = placement
+        self.shortcut = shortcut
         self.editMainView = editMainView
         _autoChecksForUpdates = State(initialValue: updater.automaticallyChecksForUpdates)
     }
@@ -197,28 +203,33 @@ struct NotchSettingsView: View {
                 )
             )
             .zIndex(0.25)
-            HStack {
-                Text("Refresh every")
-                    .font(.system(size: 11.5))
-                    .foregroundStyle(.white.opacity(0.85))
-                Spacer()
-                // Segmented, not a menu: a popup menu is its own window, and
-                // the notch reads the cursor moving into it as leaving the
-                // panel, which collapses it and drops the settings pane.
-                Picker("Refresh every", selection: $refreshMinutes) {
-                    ForEach(UsageStore.intervalChoicesMinutes, id: \.self) { minutes in
-                        Text("\(minutes)m").tag(minutes)
+            ToggleRow(
+                label: "Hide in full screen",
+                isOn: Binding(
+                    get: { placement.hidesInFullScreen },
+                    set: { placement.setHidesInFullScreen($0) }
+                )
+            )
+            if placement.displays.count > 1 {
+                SegmentedRow(label: "Show on", selection: Binding(
+                    get: { placement.current?.id ?? "" },
+                    set: { placement.show(on: $0) }
+                )) {
+                    ForEach(placement.displays) { display in
+                        Text(display.name).tag(display.id)
                     }
                 }
-                .labelsHidden()
-                .pickerStyle(.segmented)
-                .controlSize(.small)
-                .fixedSize()
-                .onChange(of: refreshMinutes) { _, minutes in
-                    store.reschedule()
-                    Analytics.capture(.settingChanged(key: "refresh_interval_minutes", value: String(minutes)))
+            }
+            SegmentedRow(label: "Refresh every", selection: $refreshMinutes) {
+                ForEach(UsageStore.intervalChoicesMinutes, id: \.self) { minutes in
+                    Text("\(minutes)m").tag(minutes)
                 }
             }
+            .onChange(of: refreshMinutes) { _, minutes in
+                store.reschedule()
+                Analytics.capture(.settingChanged(key: "refresh_interval_minutes", value: String(minutes)))
+            }
+            ShortcutRow(shortcut: shortcut)
 
             #if DEBUG
                 HStack(spacing: 10) {
@@ -226,7 +237,7 @@ struct NotchSettingsView: View {
                         .font(.system(size: 11.5))
                         .foregroundStyle(.white.opacity(0.85))
                     Spacer()
-                    LazyVGrid(columns: Array(repeating: GridItem(alignment: .leading), count: 4), spacing: 4) {
+                    LazyVGrid(columns: Array(repeating: GridItem(alignment: .leading), count: 3), spacing: 4) {
                         ForEach(DebugTrigger.allCases, id: \.self) { trigger in
                             HoverTextButton(trigger.title) { fire(trigger) }
                         }
@@ -321,6 +332,59 @@ struct NotchSettingsView: View {
         }
         .contentShape(.rect)
         .onTapGesture(perform: action)
+    }
+}
+
+/// Segmented, not a menu: a popup menu is its own window, and the notch
+/// reads the cursor moving into it as leaving the panel, which collapses it
+/// and drops the settings pane.
+private struct SegmentedRow<Value: Hashable, Options: View>: View {
+    let label: String
+    @Binding var selection: Value
+    @ViewBuilder let options: Options
+
+    var body: some View {
+        HStack {
+            Text(label)
+                .font(.system(size: 11.5))
+                .foregroundStyle(.white.opacity(0.85))
+            Spacer()
+            Picker(label, selection: $selection) { options }
+                .labelsHidden()
+                .pickerStyle(.segmented)
+                .controlSize(.small)
+                .fixedSize()
+        }
+    }
+}
+
+private struct ShortcutRow: View {
+    let shortcut: OpenShortcut
+
+    @State private var isHovering = false
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Text("Open with a shortcut")
+                .font(.system(size: 11.5))
+                .foregroundStyle(.white.opacity(0.85))
+            Spacer()
+            if shortcut.shortcut != nil, !shortcut.isRecording {
+                HoverTextButton("Remove") { shortcut.set(nil) }
+            }
+            Button(action: shortcut.record) {
+                Text(shortcut.isRecording ? "Press the keys" : shortcut.shortcut?.label ?? "Record")
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(.white.opacity(shortcut.isRecording ? 0.55 : 0.85))
+                    .padding(.horizontal, 9)
+                    .padding(.vertical, 3)
+                    .background(.white.opacity(isHovering ? 0.2 : 0.12), in: .rect(cornerRadius: 5))
+                    .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .onHover { isHovering = $0 }
+        }
+        .onDisappear(perform: shortcut.stopRecording)
     }
 }
 

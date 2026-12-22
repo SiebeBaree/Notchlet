@@ -1,7 +1,7 @@
 import AppKit
 
-/// Floats over the menu bar and stays put across spaces and full-screen
-/// apps.
+/// Floats over the menu bar and stays put across spaces and, unless
+/// settings say otherwise, full-screen apps.
 final class NotchPanel: NSPanel {
     init() {
         super.init(
@@ -15,9 +15,14 @@ final class NotchPanel: NSPanel {
         backgroundColor = .clear
         hasShadow = false
         level = .statusBar
-        collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]
         isMovable = false
         isReleasedWhenClosed = false
+    }
+
+    func setHidesInFullScreen(_ hides: Bool) {
+        collectionBehavior = hides
+            ? [.canJoinAllSpaces, .stationary]
+            : [.canJoinAllSpaces, .stationary, .fullScreenAuxiliary]
     }
 
     /// Key is required: a mouse-down on the settings switches in a window

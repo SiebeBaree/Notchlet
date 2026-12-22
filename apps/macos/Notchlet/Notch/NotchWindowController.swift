@@ -12,12 +12,14 @@ final class NotchWindowController: NSWindowController {
     private let scanner: SecretScanner
     private let alerts: UsageAlerts
     private let waits: AgentWaits
+    private let placement: NotchPlacement
+    private let shortcut: OpenShortcut
     private let share: (UsageHistory.Scope) -> Void
-    private var notchSize: CGSize
+    private let panel = NotchPanel()
+    private var notchSize = NotchGeometry.fallbackNotchSize
+    private var displayNumber: CGDirectDisplayID?
     private var isExpanded = false
     private var isWaiting = false
-
-    private lazy var hostingView = NSHostingView(rootView: makeRootView())
 
     init(
         store: UsageStore,
@@ -26,26 +28,22 @@ final class NotchWindowController: NSWindowController {
         scanner: SecretScanner,
         alerts: UsageAlerts,
         waits: AgentWaits,
+        placement: NotchPlacement,
+        shortcut: OpenShortcut,
         share: @escaping (UsageHistory.Scope) -> Void
     ) {
-        let panel = NotchPanel()
-        let notchSize = Self.targetScreen.map(Self.notchSize(of:)) ?? NotchGeometry.fallbackNotchSize
-
         self.store = store
         self.history = history
         self.updater = updater
         self.scanner = scanner
         self.alerts = alerts
         self.waits = waits
+        self.placement = placement
+        self.shortcut = shortcut
         self.share = share
-        self.notchSize = notchSize
 
         super.init(window: panel)
-        // The controller owns the frame, so the hosting view must not
-        // publish an intrinsic size for AppKit to fit the window to.
-        hostingView.sizingOptions = []
-        panel.contentView = hostingView
-
+        placement.didChange = { [weak self] in self?.reposition() }
         reposition()
         NotificationCenter.default.addObserver(
             self,
@@ -58,11 +56,6 @@ final class NotchWindowController: NSWindowController {
     @available(*, unavailable)
     required init?(coder: NSCoder) {
         fatalError("init(coder:) is not supported")
-    }
-
-    /// The display with a notch, else the main screen with a virtual one.
-    private static var targetScreen: NSScreen? {
-        NSScreen.screens.first { $0.safeAreaInsets.top > 0 } ?? NSScreen.main
     }
 
     private static func notchSize(of screen: NSScreen) -> CGSize {
@@ -84,6 +77,8 @@ final class NotchWindowController: NSWindowController {
             scanner: scanner,
             alerts: alerts,
             waits: waits,
+            placement: placement,
+            shortcut: shortcut,
             notchSize: notchSize,
             resizePanel: { [weak self] expanded, waiting in self?.setPanelState(expanded: expanded, waiting: waiting) },
             share: share
@@ -105,19 +100,26 @@ final class NotchWindowController: NSWindowController {
             : NotchGeometry.collapsedPanelSize(notchSize: notchSize, waiting: isWaiting)
     }
 
-    /// Unplugging a display can switch between a physical notch and the
-    /// virtual fallback, so the notch size is recomputed here too.
+    /// Moving to another display can switch between a physical notch and the
+    /// virtual fallback, and leaves the pointer behind, so the notch starts
+    /// over there: collapsed, in a window of that size.
     @objc private func reposition() {
-        guard let screen = Self.targetScreen, let window else { return }
+        guard let screen = placement.updateScreen() else { return }
         let currentNotchSize = Self.notchSize(of: screen)
-        if currentNotchSize != notchSize {
+        if panel.contentView == nil || currentNotchSize != notchSize || screen.displayNumber != displayNumber {
             notchSize = currentNotchSize
-            // A fresh root view starts collapsed, so the window must too.
+            displayNumber = screen.displayNumber
             isExpanded = false
             isWaiting = false
             store.setPanelOpen(false)
-            hostingView.rootView = makeRootView()
+            shortcut.hold(false)
+            let hostingView = NSHostingView(rootView: makeRootView())
+            // The controller owns the frame, so the hosting view must not
+            // publish an intrinsic size for AppKit to fit the window to.
+            hostingView.sizingOptions = []
+            panel.contentView = hostingView
         }
-        window.setFrame(NotchGeometry.panelFrame(screenFrame: screen.frame, panelSize: panelSize), display: true)
+        panel.setHidesInFullScreen(placement.hidesInFullScreen)
+        panel.setFrame(NotchGeometry.panelFrame(screenFrame: screen.frame, panelSize: panelSize), display: true)
     }
 }

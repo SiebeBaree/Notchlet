@@ -22,6 +22,8 @@ struct NotchView: View {
     let scanner: SecretScanner
     let alerts: UsageAlerts
     let waits: AgentWaits
+    let placement: NotchPlacement
+    let shortcut: OpenShortcut
     let notchSize: CGSize
     /// Grows the window before the card expands or the wait line appears,
     /// and shrinks it once the collapse animation has ended.
@@ -48,6 +50,9 @@ struct NotchView: View {
     /// narrower would leave the pointer outside and close it.
     @State private var widestGauges = 0
 
+    /// Open because someone wants it to be, not for a notification.
+    private var isInUse: Bool { isHovering || shortcut.isHoldingOpen }
+
     private var expandedWidth: CGFloat {
         NotchGeometry.expandedWidth(notchSize: notchSize, gauges: max(widestGauges, UsagePane.gaugeCount(in: store)))
     }
@@ -73,6 +78,9 @@ struct NotchView: View {
             shape
                 .onHover { hovering in
                     isHovering = hovering
+                    if !hovering {
+                        shortcut.hold(false)
+                    }
                     if !isDragging {
                         hoverChanged(hovering)
                     }
@@ -80,6 +88,11 @@ struct NotchView: View {
                 .onChange(of: isDragging) { _, dragging in
                     if !dragging, !isHovering {
                         hoverChanged(false)
+                    }
+                }
+                .onChange(of: shortcut.isHoldingOpen) { _, isOpen in
+                    if !isHovering {
+                        hoverChanged(isOpen)
                     }
                 }
             Spacer(minLength: 0)
@@ -107,14 +120,14 @@ struct NotchView: View {
             if let target {
                 // Someone reading another pane is not interrupted; they see
                 // it when they leave.
-                if !isHovering || onNotification {
+                if !isInUse || onNotification {
                     showNotification(target)
                 }
             } else {
                 if onNotification {
                     show(.usage)
                 }
-                if !isHovering {
+                if !isInUse {
                     setExpanded(false)
                 }
             }
@@ -275,6 +288,7 @@ struct NotchView: View {
             case .settings:
                 NotchSettingsView(
                     store: store, history: history, updater: updater, scanner: scanner, alerts: alerts, waits: waits,
+                    placement: placement, shortcut: shortcut,
                     editMainView: { show(.editor) }
                 )
             case .secrets:
