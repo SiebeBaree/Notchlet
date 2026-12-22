@@ -19,7 +19,7 @@ enum NotchGeometry {
     static let waitLineInset: CGFloat = 1 + waitLineWidth / 2
 
     /// Room for the card to animate out of the notch.
-    static let panelSize = CGSize(width: 640, height: 460)
+    static let panelSize = CGSize(width: 640, height: 640)
 
     /// The open notch. Up to four gauges fit the usual width, each one more
     /// makes it wider until the panel is full.

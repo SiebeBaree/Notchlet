@@ -15,7 +15,7 @@ struct MainViewEditor: View {
         let id: MainViewLayout.Limit
         let entry: UsageStore.Entry
         let window: UsageWindow
-        let label: String
+        let label: TileLabel
     }
 
     private struct Drag {
@@ -28,7 +28,7 @@ struct MainViewEditor: View {
     }
 
     private nonisolated static let space = "editor"
-    private static let columns = [GridItem(.adaptive(minimum: 70), spacing: 8)]
+    private static let columns = [GridItem(.adaptive(minimum: 70), spacing: 8, alignment: .top)]
 
     @State private var drag: Drag?
     /// Where every shown tile belongs, whatever is being dragged over it.
@@ -54,9 +54,7 @@ struct MainViewEditor: View {
             } else {
                 LazyVGrid(columns: Self.columns, spacing: 8) {
                     ForEach(hidden) { tile in
-                        HiddenTile(label: tile.label, logoAssetName: tile.entry.provider.logoAssetName,
-                                   remainingFraction: tile.window.remainingFraction)
-                        {
+                        HiddenTile(label: tile.label, remainingFraction: tile.window.remainingFraction) {
                             change { $0.append(tile.id) }
                         }
                         .disabled(shown.count >= MainViewLayout.maxLimits)
@@ -105,7 +103,10 @@ struct MainViewEditor: View {
             return (entry.snapshot?.windows ?? []).map { window in
                 Tile(
                     id: Limit(providerID: entry.id, windowID: window.id), entry: entry, window: window,
-                    label: isAccount ? "\(entry.accountName) \(window.label)" : window.label
+                    label: TileLabel(
+                        window: window.label, account: isAccount ? entry.accountName : nil,
+                        logoAssetName: entry.provider.logoAssetName
+                    )
                 )
             }
         }
@@ -137,7 +138,7 @@ struct MainViewEditor: View {
 
     private func shownTile(_ tile: Tile) -> some View {
         let isDragged = drag?.limit == tile.id
-        return ShownTile(label: tile.label, logoAssetName: tile.entry.provider.logoAssetName, window: tile.window)
+        return ShownTile(label: tile.label, window: tile.window)
             .contentShape(.rect)
             .onTapGesture {
                 change { $0.removeAll { $0 == tile.id } }
@@ -201,8 +202,7 @@ struct MainViewEditor: View {
 }
 
 private struct ShownTile: View {
-    let label: String
-    let logoAssetName: String
+    let label: TileLabel
     let window: UsageWindow
 
     @State private var isHovering = false
@@ -214,7 +214,7 @@ private struct ShownTile: View {
                 color: NotchPalette.pace(BurnProjection.project(window)?.verdict),
                 diameter: 50
             )
-            TileLabel(label: label, logoAssetName: logoAssetName)
+            label
         }
         .padding(.top, 8)
         .padding(.bottom, 6)
@@ -230,8 +230,7 @@ private struct ShownTile: View {
 }
 
 private struct HiddenTile: View {
-    let label: String
-    let logoAssetName: String
+    let label: TileLabel
     let remainingFraction: Double
     let add: () -> Void
 
@@ -248,7 +247,7 @@ private struct HiddenTile: View {
                     TileBadge(systemName: "plus", color: NotchPalette.pace(.plenty))
                         .offset(x: -9, y: -4)
                 }
-                TileLabel(label: label, logoAssetName: logoAssetName)
+                label
             }
             .padding(.vertical, 4)
             .frame(maxWidth: .infinity)
@@ -257,27 +256,36 @@ private struct HiddenTile: View {
         .buttonStyle(.plain)
         .opacity(isEnabled ? isHovering ? 1 : 0.75 : 0.35)
         .onHover { isHovering = $0 }
-        .accessibilityLabel("Add \(label)")
+        .accessibilityLabel("Add \(label.account ?? "") \(label.window)")
     }
 }
 
+/// The limit, and under it whose it is when a provider has more accounts.
 private struct TileLabel: View {
-    let label: String
+    let window: String
+    let account: String?
     let logoAssetName: String
 
     var body: some View {
-        HStack(spacing: 4) {
-            Image(logoAssetName)
-                .renderingMode(.template)
-                .resizable()
-                .scaledToFit()
-                .frame(width: 10, height: 10)
-            Text(label)
-                .font(.system(size: 10.5, weight: .medium))
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
+        VStack(spacing: 1) {
+            HStack(spacing: 4) {
+                Image(logoAssetName)
+                    .renderingMode(.template)
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: 10, height: 10)
+                Text(window)
+                    .font(.system(size: 10.5, weight: .medium))
+                    .minimumScaleFactor(0.8)
+            }
+            .foregroundStyle(.white)
+            if let account {
+                Text(account)
+                    .font(.system(size: 9.5))
+                    .foregroundStyle(.white.opacity(0.55))
+            }
         }
-        .foregroundStyle(.white)
+        .lineLimit(1)
     }
 }
 

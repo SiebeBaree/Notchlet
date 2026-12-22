@@ -48,6 +48,8 @@ struct AlertsPane: View {
                     }
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
+                    // Too long is the one reason to shrink, not a third line.
+                    .fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 0)
                     NotchPillButton("Got it") {
                         withAnimation(.spring(duration: 0.3, bounce: 0.1)) {

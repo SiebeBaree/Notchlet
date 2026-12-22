@@ -219,7 +219,7 @@ private struct RangeTile: View {
 }
 
 /// A name and two numbers a row. The first few show; the rest unfold in
-/// place.
+/// place, and scroll when there are too many for the notch.
 private struct UsageTable: View {
     struct Row: Identifiable {
         let id: String
@@ -235,17 +235,24 @@ private struct UsageTable: View {
     @Binding var showsAll: Bool
 
     private static let visible = 4
+    /// Half a row, so it is seen to go on.
+    private static let unfolded = 12.5
     private static let numberWidth: CGFloat = 60
+    private static let rowHeight: CGFloat = 14
+    private static let spacing: CGFloat = 3
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 3) {
+        VStack(alignment: .leading, spacing: Self.spacing) {
             row(Text(header.name), header.first, header.second)
                 .font(.system(size: 10))
                 .foregroundStyle(.white.opacity(0.45))
-            ForEach(showsAll ? rows : Array(rows.prefix(Self.visible))) { item in
-                row(name(of: item), item.first, item.second)
-                    .font(.system(size: 11))
-                    .foregroundStyle(.white.opacity(0.85))
+            if showsAll, Double(rows.count) > Self.unfolded {
+                ScrollView {
+                    list(rows)
+                }
+                .frame(height: Self.unfolded * (Self.rowHeight + Self.spacing))
+            } else {
+                list(showsAll ? rows : Array(rows.prefix(Self.visible)))
             }
             if rows.count > Self.visible {
                 HoverTextButton(showsAll ? "Fewer" : "\(rows.count - Self.visible) more") {
@@ -262,6 +269,17 @@ private struct UsageTable: View {
             }
         }
         .monospacedDigit()
+    }
+
+    private func list(_ rows: [Row]) -> some View {
+        VStack(spacing: Self.spacing) {
+            ForEach(rows) { item in
+                row(name(of: item), item.first, item.second)
+                    .font(.system(size: 11))
+                    .foregroundStyle(.white.opacity(0.85))
+                    .frame(height: Self.rowHeight)
+            }
+        }
     }
 
     private func name(of row: Row) -> Text {
