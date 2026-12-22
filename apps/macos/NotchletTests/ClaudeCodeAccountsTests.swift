@@ -136,6 +136,25 @@ struct ClaudeCodeAccountsTests {
         #expect(accounts.map(\.account.name) == ["sam", "work"])
     }
 
+    @Test func aTranscriptTellsTheAccountOfItsSession() throws {
+        defer { try? FileManager.default.removeItem(at: home) }
+        let uuid = UUID()
+        try write(#"{"oauthAccount":{"accountUuid":"\#(uuid)","emailAddress":"sam@example.com"}}"#, to: ".claude.json")
+        _ = try folder(".claude/projects")
+        try signIn(".claude-again", uuid: uuid)
+        _ = try folder(".claude-again/projects")
+        try signIn(".claude-work", email: "work@example.com")
+        let accounts = ClaudeCodeAccounts.discover(home: home)
+        func account(_ path: String) -> ClaudeCodeAccount? {
+            ClaudeCodeAccounts.account(ofTranscript: home.appending(path: path).path, among: accounts)
+        }
+
+        #expect(account(".claude/projects/-boat/1.jsonl") == accounts[0])
+        #expect(account(".claude-again/projects/-boat/1.jsonl") == accounts[0])
+        #expect(account(".claude-work/projects/-boat/1.jsonl") == accounts[1])
+        #expect(account(".claude-gone/projects/-boat/1.jsonl") == nil)
+    }
+
     @Test func eachAccountReadsItsOwnClaudeJSONUnlessALegacyOneWins() throws {
         defer { try? FileManager.default.removeItem(at: home) }
         try signIn(".claude-work", email: "work@example.com")

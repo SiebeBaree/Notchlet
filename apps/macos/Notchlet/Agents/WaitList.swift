@@ -28,7 +28,8 @@ struct WaitList: View {
                     ForEach(listed.prefix(Self.maxRows)) { wait in
                         WaitRow(
                             wait: wait,
-                            limit: wait.kind == .stopped ? store.stoppingWindow(of: wait.provider.rawValue) : nil,
+                            limit: wait.kind == .stopped
+                                ? wait.stoppedBy ?? store.stoppingWindow(of: wait.providerID) : nil,
                             now: context.date
                         ) {
                             waits.open(wait)

@@ -122,6 +122,21 @@ enum ClaudeCodeAccounts {
         return accounts
     }
 
+    /// The account a session runs on, by where it is logged:
+    /// `<config folder>/projects/<project>/<session>.jsonl`. A folder signed
+    /// in to an account found earlier belongs to that one.
+    nonisolated static func account(
+        ofTranscript path: String, among accounts: [ClaudeCodeAccount]
+    ) -> ClaudeCodeAccount? {
+        let projects = URL(filePath: path).deletingLastPathComponent().deletingLastPathComponent()
+        let folder = AccountFolders.resolvedPath(projects.deletingLastPathComponent())
+        return accounts.first { AccountFolders.resolvedPath($0.configDir) == folder }
+            ?? accounts.first { account in
+                account.transcriptDirectories.map(AccountFolders.resolvedPath)
+                    .contains(AccountFolders.resolvedPath(projects))
+            }
+    }
+
     /// Every config folder beside the default one, signed in or not, so the
     /// hooks also come out of a folder that signed out since. Looks at
     /// `~/.claude*`, `~/.config/claude*` and ccs's `~/.ccs/instances` and up

@@ -33,6 +33,19 @@ struct RefreshScheduleTests {
             == start.addingTimeInterval(1030))
     }
 
+    @Test func changedNumbersAreFetchedAsSoonAsTheProviderAllows() {
+        var schedule = RefreshSchedule()
+        schedule.recordAttempt(now: start)
+        schedule.recordSuccess()
+        schedule.numbersChanged()
+        #expect(schedule.nextDue(interval: 600) == start.addingTimeInterval(30))
+        #expect(schedule.nextDue(interval: 600, floor: 300) == start.addingTimeInterval(300))
+
+        schedule.recordError(now: start)
+        schedule.numbersChanged()
+        #expect(schedule.nextDue(interval: 600) == start.addingTimeInterval(120))
+    }
+
     @Test func minimumSpacingAlwaysHolds() {
         var schedule = RefreshSchedule()
         schedule.recordAttempt(now: start)

@@ -15,6 +15,8 @@ nonisolated struct AgentHookMessage: Equatable, Sendable {
     let bundleID: String?
     /// The folder the agent works in.
     var folder: String?
+    /// The file the session is logged in, which tells the account.
+    var transcript: String?
     let effect: AgentHookEffect
 
     /// The matching `AgentWait.id`.
@@ -73,6 +75,7 @@ nonisolated enum AgentWaitRules {
             pid: pid,
             bundleID: bundleID.isEmpty ? nil : bundleID,
             folder: payload["cwd"] as? String,
+            transcript: payload["transcript_path"] as? String,
             effect: effect(provider: provider, payload: payload)
         )
     }

@@ -173,7 +173,8 @@ struct UsageAlertsTests {
         let back = snapshot(used: 0, resetsAt: now.addingTimeInterval(5 * 3600))
         func reset() {
             alerts.snapshotDidChange(
-                providerID: "claude-code", previous: empty, current: back, stoppedProjects: ["boat"], now: now
+                providerID: "claude-code", previous: empty, current: back,
+                freed: FreedAgents(limit: back.windows[0], projects: ["boat"]), now: now
             )
         }
 

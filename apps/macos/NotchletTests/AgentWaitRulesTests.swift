@@ -11,11 +11,11 @@ struct AgentWaitRulesTests {
 
     @Test func claudeStopIsFinishedAndPromptClears() {
         let stop = message("claude-code", "4242", "com.t3tools.t3code", json: """
-        {"session_id":"abc","cwd":"/tmp","hook_event_name":"Stop","stop_hook_active":false,"last_assistant_message":"Done"}
+        {"session_id":"abc","cwd":"/tmp","transcript_path":"/tmp/abc.jsonl","hook_event_name":"Stop","stop_hook_active":false,"last_assistant_message":"Done"}
         """)
         #expect(stop == AgentHookMessage(
             provider: .claudeCode, sessionID: "abc", pid: 4242, bundleID: "com.t3tools.t3code", folder: "/tmp",
-            effect: .wait(.finished)
+            transcript: "/tmp/abc.jsonl", effect: .wait(.finished)
         ))
         let prompt = message(
             "claude-code",

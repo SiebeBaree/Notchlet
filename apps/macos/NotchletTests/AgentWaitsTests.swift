@@ -40,16 +40,72 @@ struct AgentWaitsTests {
         #expect(service.waits.map(\.sessionID) == ["a", "b"])
     }
 
-    @Test func aLimitThatIsBackOnlyFreesTheAgentsItStopped() {
+    private func limit(_ id: String, _ days: Double, used: Double) -> UsageWindow {
+        let duration = days * 24 * 3600
+        return UsageWindow(
+            id: id, label: id == "fable" ? "Fable" : UsageWindow.label(forDuration: duration), duration: duration,
+            usedFraction: used, resetsAt: now.addingTimeInterval(duration)
+        )
+    }
+
+    private func numbers(
+        session: Double, weekly: Double = 0.5, fable: Double = 0, after seconds: TimeInterval
+    ) -> UsageSnapshot {
+        UsageSnapshot(
+            windows: [limit("session", 5 / 24, used: session), limit("weekly", 7, used: weekly),
+                      limit("fable", 7, used: fable)],
+            fetchedAt: now.addingTimeInterval(seconds)
+        )
+    }
+
+    @Test func aLimitThatIsBackFreesTheAgentsItStopped() {
+        var other = wait("other", .stopped)
+        other.accountID = "claude-code-work"
         let service = makeWaits([
-            wait("a", .stopped, project: "website", ago: 60), wait("b", .stopped), wait("c", .stopped, ago: 30),
-            wait("d", .stopped, .codex), wait("late", .stopped, ago: -60),
+            wait("b", .stopped), wait("a", .stopped, project: "website", ago: 60), wait("c", .stopped, ago: 30),
+            wait("codex", .stopped, .codex), wait("late", .stopped, ago: -600), other,
         ])
-        #expect(service.stoppedProjects(of: "claude-code") == ["website", "boat"])
 
-        service.limitIsBack(for: "claude-code", asOf: now.addingTimeInterval(1))
+        // A limit for one model may not be the agent's.
+        #expect(service.snapshotDidChange(
+            providerID: "claude-code", current: numbers(session: 1, fable: 1, after: 5)
+        ) == nil)
+        #expect(service.waits.allSatisfy { $0.kind == .stopped })
+        #expect(service.waits.filter { $0.stoppedBy?.id == "session" }.map(\.sessionID) == ["b", "a", "c"])
 
-        #expect(service.waits.filter { $0.kind == .canGoOn }.map(\.sessionID) == ["a", "b", "c"])
+        let freed = service.snapshotDidChange(providerID: "claude-code", current: numbers(session: 0, after: 60))
+
+        #expect(freed?.limit.id == "session")
+        #expect(freed?.projects == ["website", "boat"])
+        #expect(service.waits.filter { $0.kind == .canGoOn }.map(\.sessionID) == ["b", "a", "c"])
+    }
+
+    @Test func onlyAnEmptyLimitKeepsHoldingAnAgentAnotherOneStopped() {
+        let service = makeWaits([wait("a", .stopped)])
+        _ = service.snapshotDidChange(providerID: "claude-code", current: numbers(session: 1, weekly: 1, after: 5))
+
+        _ = service.snapshotDidChange(providerID: "claude-code", current: numbers(session: 1, after: 10))
+        #expect(service.waits.first?.stoppedBy?.id == "session")
+        #expect(service.snapshotDidChange(
+            providerID: "claude-code", current: numbers(session: 0, weekly: 1, after: 15)
+        ) == nil)
+        #expect(service.waits.first?.stoppedBy?.id == "weekly")
+
+        #expect(service.snapshotDidChange(
+            providerID: "claude-code", current: numbers(session: 0.92, weekly: 0, fable: 1, after: 20)
+        )?.limit.id == "weekly")
+    }
+
+    @Test func throttlingWithoutALimitIsNoNews() {
+        let service = makeWaits([wait("a", .stopped)])
+        #expect(service.snapshotDidChange(providerID: "claude-code", current: numbers(session: 0.4, after: 5)) == nil)
+        #expect(service.waits.map(\.kind) == [.canGoOn])
+    }
+
+    @Test func anAgentAWeeklyLimitStoppedIsKeptForDays() {
+        let service = makeWaits([wait("a", .stopped, ago: 3 * 24 * 3600)])
+        service.markSeen(now: now)
+        #expect(service.waits.count == 1)
     }
 
     @Test func rowsSayWhatHappenedAndSinceWhen() {

@@ -192,12 +192,9 @@ final class UsageStore {
         return on.contains(kind) || on.count < Self.maxActiveProviders
     }
 
-    /// What stopped the agents of this kind. With several accounts, the one
-    /// that is back last.
-    func stoppingWindow(of kind: String) -> UsageWindow? {
-        entries.filter { isEnabled($0.id) && $0.provider.kind == kind }
-            .compactMap { $0.snapshot?.stoppingWindow }
-            .max { ($0.resetsAt ?? .distantPast) < ($1.resetsAt ?? .distantPast) }
+    /// The limit the numbers on hand blame for an agent that just stopped.
+    func stoppingWindow(of providerID: String) -> UsageWindow? {
+        entries.first { $0.id == providerID }?.snapshot?.stoppingWindow
     }
 
     /// Ignores a request past the cap; the toggle is disabled then, so this
@@ -238,14 +235,21 @@ final class UsageStore {
         }
     }
 
-    /// The refresh button, or one kind whose limit just ran out under an
-    /// agent: every shown provider whose schedule allows it, outside the
-    /// loop so it never waits on the next wakeup.
-    func refreshShownNow(kind: String? = nil) {
+    /// Something changed the numbers, such as a limit running out under an
+    /// agent. Nobody pressed a button, so the provider's floor holds.
+    func refreshSoon(_ providerID: String) {
+        guard isEnabled(providerID), let index = entries.firstIndex(where: { $0.id == providerID }) else { return }
+        entries[index].schedule.numbersChanged()
+        reschedule()
+    }
+
+    /// The refresh button: every shown provider whose schedule allows it,
+    /// outside the loop so the click never waits on the next wakeup.
+    func refreshShownNow() {
         let now = Date.now
         let due = entries.filter { entry in
-            isEnabled(entry.id) && (kind ?? entry.provider.kind) == entry.provider.kind
-                && !fetchingIDs.contains(entry.id) && entry.schedule.allowsManualRefresh(now: now)
+            isEnabled(entry.id) && !fetchingIDs.contains(entry.id)
+                && entry.schedule.allowsManualRefresh(now: now)
         }.map(\.id)
         guard !due.isEmpty else { return }
         // Taken now, not when the task starts, so a second click in between

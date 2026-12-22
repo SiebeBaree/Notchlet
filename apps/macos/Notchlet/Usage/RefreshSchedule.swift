@@ -77,6 +77,12 @@ struct RefreshSchedule: Codable {
         self = RefreshSchedule()
     }
 
+    /// Due as soon as the spacing and the floor allow. A backoff stays.
+    mutating func numbersChanged() {
+        guard rateLimitStreak == 0, errorStreak == 0 else { return }
+        retryAt = .distantPast
+    }
+
     mutating func connectionRestored() {
         guard errorStreak > 0 else { return }
         errorStreak = 0

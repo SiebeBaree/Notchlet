@@ -15,6 +15,12 @@ nonisolated struct UsageWindow: Codable, Equatable, Identifiable, Sendable {
         min(max(1 - usedFraction, 0), 1)
     }
 
+    /// Providers round their percentages.
+    var isEmpty: Bool { remainingFraction < 0.005 }
+
+    /// A limit for one model is named after it, not after its length.
+    var coversEveryModel: Bool { label == Self.label(forDuration: duration) }
+
     /// Where the gauge should sit right now if usage were spread evenly over
     /// the window: 1 at the window start, 0 at the reset. Nil when the reset
     /// time is missing or already past (stale data).
@@ -67,13 +73,33 @@ struct UsageSnapshot: Codable, Equatable {
         windows.min { $0.duration < $1.duration }
     }
 
-    /// The limit that ran out under an agent: the fullest one, the last to
-    /// reset among equals. Not only at 100%, since a provider rounds its
-    /// numbers and can refuse a prompt just before it.
+    /// From here on a limit can stop an agent: a provider rounds its
+    /// numbers and can refuse a prompt just before 100%.
+    private nonisolated static let stoppingFraction = 0.9
+
+    /// The limit that ran out under an agent: an empty one before a nearly
+    /// empty one, and one for every model before one for a model the agent
+    /// may not use. Then the fullest, the last to reset among equals.
     nonisolated var stoppingWindow: UsageWindow? {
-        windows.filter { $0.usedFraction >= 0.9 }.max {
-            ($0.usedFraction, $0.resetsAt ?? .distantPast) < ($1.usedFraction, $1.resetsAt ?? .distantPast)
+        func rank(_ window: UsageWindow) -> (Int, Int, Double, Date) {
+            (
+                window.isEmpty ? 1 : 0, window.coversEveryModel ? 1 : 0, window.usedFraction,
+                window.resetsAt ?? .distantPast
+            )
         }
+        return windows.filter { $0.usedFraction >= Self.stoppingFraction }.max { rank($0) < rank($1) }
+    }
+
+    /// What still holds an agent that `limit` stopped, nil once it can go
+    /// on. Another limit only does when it is empty: at 92% it lets a
+    /// prompt through.
+    nonisolated func limitHolding(agentStoppedBy limit: UsageWindow?) -> UsageWindow? {
+        guard let limit else { return stoppingWindow }
+        if let current = windows.first(where: { $0.id == limit.id }), current.usedFraction >= Self.stoppingFraction {
+            return current
+        }
+        return windows.filter { $0.isEmpty && $0.coversEveryModel }
+            .max { $0.resetsAt ?? .distantPast < $1.resetsAt ?? .distantPast }
     }
 }
 

@@ -34,13 +34,12 @@ enum UsageAlertEvaluator {
         }
     }
 
-    /// `stoppedProjects` are the agents one of this provider's limits
-    /// stopped, nil when there are none.
+    /// `freed` are the agents that can go on with these numbers.
     static func news(
         providerID: String,
         previous: UsageSnapshot?,
         current: UsageSnapshot,
-        stoppedProjects: [String]?,
+        freed: FreedAgents?,
         firedCycles: [String: Date],
         now: Date
     ) -> [UsageAlertNotice] {
@@ -48,7 +47,8 @@ enum UsageAlertEvaluator {
             unused(in: current, now: now),
             savedReset(in: current, now: now),
             previous.flatMap { paying(after: $0, in: current) },
-            previous.flatMap { limitBack(after: $0, in: current, stoppedProjects: stoppedProjects, now: now) },
+            freed.map { (.limitBack(projects: $0.projects), $0.limit) }
+                ?? previous.flatMap { backEarly(after: $0, in: current, now: now) },
         ]
         .compactMap(\.self)
         .map { UsageAlertNotice(providerID: providerID, kind: $0.kind, window: $0.window, firedAt: now) }
@@ -73,19 +73,12 @@ enum UsageAlertEvaluator {
 
     private typealias News = (kind: UsageAlertNotice.Kind, window: UsageWindow?)
 
-    /// A limit that stopped an agent has room again, or the provider reset
-    /// one before it was due. A saved reset someone just used is no news.
-    private static func limitBack(
-        after previous: UsageSnapshot, in current: UsageSnapshot, stoppedProjects: [String]?, now: Date
-    ) -> News? {
-        if let stoppedProjects, let stopping = previous.stoppingWindow, current.stoppingWindow == nil,
-           let window = current.windows.first(where: { $0.id == stopping.id })
-        {
-            return (.limitBack(projects: stoppedProjects), window)
-        }
-        // Another plan means another account signed in there.
-        guard previous.plan == current.plan, previous.savedResets?.count ?? 0 <= current.savedResets?.count ?? 0
-        else { return nil }
+    /// The provider reset a limit before it was due.
+    private static func backEarly(after previous: UsageSnapshot, in current: UsageSnapshot, now: Date) -> News? {
+        // Another plan means another account signed in there. With a saved
+        // reset it was most likely that one being used, which is no news,
+        // and not every fetch can tell.
+        guard previous.plan == current.plan, previous.savedResets?.isEmpty ?? true else { return nil }
         return current.windows.compactMap { window -> (dueAt: Date, window: UsageWindow)? in
             guard let before = previous.windows.first(where: { $0.id == window.id }),
                   let dueAt = before.resetsAt, dueAt.timeIntervalSince(now) > 3600,
@@ -99,7 +92,7 @@ enum UsageAlertEvaluator {
 
     private static func paying(after previous: UsageSnapshot, in current: UsageSnapshot) -> News? {
         guard let extra = current.extraUsage, extra.hasCharged(since: previous.extraUsage) else { return nil }
-        return current.windows.filter { $0.remainingFraction < 0.005 && $0.resetsAt != nil }
+        return current.windows.filter { $0.isEmpty && $0.resetsAt != nil }
             .max { $0.duration < $1.duration }
             .map { (.paying(extra), $0) }
     }

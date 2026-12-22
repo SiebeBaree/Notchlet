@@ -87,10 +87,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let waits = AgentWaits(
             installedProviderIDs: { store.entries.filter(\.provider.isInstalled).map(\.id) },
             claudeConfigDirs: { ClaudeCodeAccounts.configFolders() },
-            codexHomes: { CodexAccounts.homes() }
+            codexHomes: { CodexAccounts.homes() },
+            claudeAccountID: { transcript in
+                let accounts = store.entries.compactMap { ($0.provider as? ClaudeCodeUsageProvider)?.claudeAccount }
+                return ClaudeCodeAccounts.account(ofTranscript: transcript, among: accounts)?.providerID
+            }
         )
         store.providersDidChange = { [weak waits] in waits?.installHooks() }
-        waits.limitRanOut = { [weak store] in store?.refreshShownNow(kind: $0.rawValue) }
+        waits.limitRanOut = { [weak store] in store?.refreshSoon($0) }
         updater.installBecameReady = { [weak store] in store?.reschedule() }
         store.nextBackgroundRefresh = { [weak history, weak scanner] in
             [history?.nextRefreshAt, scanner?.nextRefreshAt, updater.nextInstallAt].compactMap(\.self).min()
@@ -103,15 +107,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             Analytics.beatIfNewDay()
         }
         let alerts = UsageAlerts()
-        store.snapshotObserver = { [alerts, waits, weak store] provider, previous, current in
-            let kind = provider.kind
+        store.snapshotObserver = { [alerts, waits] provider, previous, current in
             alerts.snapshotDidChange(
                 providerID: provider.id, previous: previous, current: current,
-                stoppedProjects: waits.stoppedProjects(of: kind)
+                freed: waits.snapshotDidChange(providerID: provider.id, current: current)
             )
-            if store?.stoppingWindow(of: kind) == nil {
-                waits.limitIsBack(for: kind, asOf: current.fetchedAt)
-            }
         }
         let placement = NotchPlacement()
         let shareController = ShareWindowController(history: history, store: store, placement: placement)

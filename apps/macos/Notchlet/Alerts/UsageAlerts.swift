@@ -69,10 +69,9 @@ final class UsageAlerts {
         save()
     }
 
-    /// `stoppedProjects` are the projects of the agents a limit of this
-    /// provider stopped, nil when there are none.
+    /// `freed` are the agents that can go on with these numbers.
     func snapshotDidChange(
-        providerID: String, previous: UsageSnapshot?, current: UsageSnapshot, stoppedProjects: [String]? = nil,
+        providerID: String, previous: UsageSnapshot?, current: UsageSnapshot, freed: FreedAgents? = nil,
         now: Date = .now
     ) {
         let before = state
@@ -84,7 +83,7 @@ final class UsageAlerts {
             firedCycles: state.firedCycles, now: now
         )
         let news = UsageAlertEvaluator.news(
-            providerID: providerID, previous: previous, current: current, stoppedProjects: stoppedProjects,
+            providerID: providerID, previous: previous, current: current, freed: freed,
             firedCycles: state.firedCycles, now: now
         ).filter { notice in notice.kind.topic.map(isOn) ?? true }
         for notice in marks + news {

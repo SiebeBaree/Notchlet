@@ -4,7 +4,9 @@ import Foundation
 /// does. Codex renews an expired token before it asks, under its own lock,
 /// so this is how an account idle for more than ten days comes back without
 /// Notchlet ever touching the refresh token: OpenAI rejects one used twice.
-/// One run takes about a second and is only made after the token expired.
+/// Also the only one that knows when a saved reset expires. One run takes
+/// about a second, so with a valid token it is only made for that: once a
+/// day and when the number of resets changed.
 nonisolated enum CodexAppServer {
     /// Where the installers put it. The npm package is a Node script, which
     /// finds Node beside it on the PATH set below.

@@ -13,24 +13,29 @@ final class AgentWaits {
     private let installedProviderIDs: () -> [String]
     private let claudeConfigDirs: () -> [URL]
     private let codexHomes: () -> [URL]
+    private let claudeAccountID: (String) -> String?
     private let socket = HookSocket()
     private let installer = AgentHookInstaller()
     private(set) var waits: [AgentWait] = []
-    /// A limit ran out under an agent, so the numbers just changed.
-    @ObservationIgnored var limitRanOut: ((AgentCLI) -> Void)?
+    /// A limit ran out under an agent, so its account's numbers just
+    /// changed.
+    @ObservationIgnored var limitRanOut: ((_ providerID: String) -> Void)?
 
     /// `claudeConfigDirs` and `codexHomes` are the account folders beside
-    /// `~/.claude` and `~/.codex`.
+    /// `~/.claude` and `~/.codex`. `claudeAccountID` gives the account a
+    /// transcript belongs to.
     init(
         defaults: UserDefaults = .standard,
         installedProviderIDs: @escaping () -> [String],
         claudeConfigDirs: @escaping () -> [URL] = { [] },
-        codexHomes: @escaping () -> [URL] = { [] }
+        codexHomes: @escaping () -> [URL] = { [] },
+        claudeAccountID: @escaping (_ transcript: String) -> String? = { _ in nil }
     ) {
         self.defaults = defaults
         self.installedProviderIDs = installedProviderIDs
         self.claudeConfigDirs = claudeConfigDirs
         self.codexHomes = codexHomes
+        self.claudeAccountID = claudeAccountID
     }
 
     var isEnabled: Bool { defaults.bool(forKey: Self.enabledDefaultsKey) }
@@ -77,7 +82,7 @@ final class AgentWaits {
         if isWaiting {
             Analytics.capture(.agentWaitCleared(by: "hover"))
         }
-        waits.removeAll { now.timeIntervalSince($0.since) > AgentWait.maxAge }
+        waits.removeAll { $0.isAbandoned(now: now) }
         for index in waits.indices {
             waits[index].isSeen = true
         }
@@ -91,26 +96,30 @@ final class AgentWaits {
         Analytics.capture(.agentWaitCleared(by: "click"))
     }
 
-    /// The projects of the agents a limit of this CLI stopped, oldest
-    /// first. Nil when it stopped none, empty when none works in a project.
-    func stoppedProjects(of kind: String) -> [String]? {
-        let stopped = waits.filter { $0.kind == .stopped && $0.provider.rawValue == kind }
-        guard !stopped.isEmpty else { return nil }
-        return stopped.sorted { $0.since < $1.since }.compactMap(\.project).reduce(into: []) { names, name in
-            if !names.contains(name) {
-                names.append(name)
-            }
+    /// Fresh numbers of an account say which limit holds the agents that
+    /// stopped before them. Gives the ones that can go on.
+    func snapshotDidChange(providerID: String, current: UsageSnapshot) -> FreedAgents? {
+        var freed: FreedAgents?
+        let stopped = waits.indices.filter {
+            waits[$0].kind == .stopped && waits[$0].providerID == providerID && waits[$0].since < current.fetchedAt
         }
-    }
-
-    /// `date` is when the numbers that say so were fetched: ones from before
-    /// an agent stopped know nothing about it.
-    func limitIsBack(for kind: String, asOf date: Date) {
-        for index in waits.indices
-            where waits[index].kind == .stopped && waits[index].provider.rawValue == kind && waits[index].since < date
-        {
+        for index in stopped.sorted(by: { waits[$0].since < waits[$1].since }) {
+            let limit = waits[index].stoppedBy
+            waits[index].stoppedBy = current.limitHolding(agentStoppedBy: limit)
+            guard waits[index].stoppedBy == nil else { continue }
             waits[index].kind = .canGoOn
+            waits[index].since = current.fetchedAt
+            // Without a limit it was a moment's throttling, which is no news.
+            guard let limit else { continue }
+            var agents = freed ?? FreedAgents(
+                limit: current.windows.first { $0.id == limit.id } ?? limit, projects: []
+            )
+            if let project = waits[index].project, !agents.projects.contains(project) {
+                agents.projects.append(project)
+            }
+            freed = agents
         }
+        return freed
     }
 
     func receive(_ data: Data) {
@@ -131,15 +140,18 @@ final class AgentWaits {
             // a limit is kept anyway, to say when it can go on.
             let isWatched = host != nil && NSWorkspace.shared.frontmostApplication?.bundleIdentifier == host
             guard !isWatched || kind == .stopped else { return }
-            waits.append(AgentWait(
+            let wait = AgentWait(
                 provider: message.provider, sessionID: message.sessionID, kind: kind, host: host,
-                project: ProjectName.of(message.folder), isSeen: isWatched
-            ))
+                project: ProjectName.of(message.folder),
+                accountID: message.provider == .claudeCode ? message.transcript.flatMap(claudeAccountID) : nil,
+                isSeen: isWatched
+            )
+            waits.append(wait)
             if !isWatched {
                 Analytics.capture(.agentWaitShown(provider: message.provider.rawValue, kind: kind.rawValue))
             }
             if kind == .stopped {
-                limitRanOut?(message.provider)
+                limitRanOut?(wait.providerID)
             }
         }
     }

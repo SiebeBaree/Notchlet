@@ -29,11 +29,11 @@ struct UsageAlertNewsTests {
     }
 
     private func news(
-        _ previous: UsageSnapshot? = nil, _ current: UsageSnapshot, stopped: [String]? = nil,
+        _ previous: UsageSnapshot? = nil, _ current: UsageSnapshot, freed: FreedAgents? = nil,
         fired: [String: Date] = [:]
     ) -> [UsageAlertNotice] {
         UsageAlertEvaluator.news(
-            providerID: "claude-code", previous: previous, current: current, stoppedProjects: stopped,
+            providerID: "claude-code", previous: previous, current: current, freed: freed,
             firedCycles: fired, now: now
         )
     }
@@ -43,16 +43,9 @@ struct UsageAlertNewsTests {
         let back = snapshot(session(used: 0), weekly(used: 0.5, resetsIn: 4 * 24 * hour))
 
         #expect(news(empty, back).isEmpty)
-        #expect(news(empty, empty, stopped: ["boat"]).isEmpty)
-        let notice = news(empty, back, stopped: ["boat"]).first
+        let notice = news(empty, back, freed: FreedAgents(limit: session(used: 0), projects: ["boat"])).first
         #expect(notice?.kind == .limitBack(projects: ["boat"]))
         #expect(notice?.window?.id == "session")
-    }
-
-    @Test func aLimitThatStillStopsTheAgentIsNotBack() {
-        let empty = snapshot(session(used: 1, resetsIn: 30), weekly(used: 1, resetsIn: 4 * 24 * hour))
-        let half = snapshot(session(used: 0), weekly(used: 1, resetsIn: 4 * 24 * hour))
-        #expect(news(empty, half, stopped: []).isEmpty)
     }
 
     @Test func anEarlyResetIsNewsUnlessASavedOneCausedIt() throws {
@@ -62,6 +55,8 @@ struct UsageAlertNewsTests {
 
         #expect(try news(snapshot(used), snapshot(fresh)).first?.kind == .backEarly(dueAt: #require(used.resetsAt)))
         #expect(news(snapshot(used, resets: [reset]), snapshot(fresh, resets: [])).isEmpty)
+        // A fetch that cannot count them keeps the count from before.
+        #expect(news(snapshot(used, resets: [reset]), snapshot(fresh, resets: [reset])).isEmpty)
         // On time, or barely used before it.
         #expect(news(snapshot(weekly(used: 0.8, resetsIn: 60)), snapshot(fresh)).isEmpty)
         #expect(news(snapshot(weekly(used: 0.2, resetsIn: 3 * 24 * hour)), snapshot(fresh)).isEmpty)
