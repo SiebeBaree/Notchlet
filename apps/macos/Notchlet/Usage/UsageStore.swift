@@ -179,6 +179,14 @@ final class UsageStore {
         return on.contains(kind) || on.count < Self.maxActiveProviders
     }
 
+    /// What stopped the agents of this kind. With several accounts, the one
+    /// that is back last.
+    func stoppingWindow(of kind: String) -> UsageWindow? {
+        entries.filter { isEnabled($0.id) && $0.provider.kind == kind }
+            .compactMap { $0.snapshot?.stoppingWindow }
+            .max { ($0.resetsAt ?? .distantPast) < ($1.resetsAt ?? .distantPast) }
+    }
+
     /// Ignores a request past the cap; the toggle is disabled then, so this
     /// only guards a race.
     func setEnabled(_ providerID: String, _ enabled: Bool) {
@@ -212,12 +220,14 @@ final class UsageStore {
         }
     }
 
-    /// The refresh button: every shown provider whose schedule allows it,
-    /// outside the loop so it never waits on the next wakeup.
-    func refreshShownNow() {
+    /// The refresh button, or one kind whose limit just ran out under an
+    /// agent: every shown provider whose schedule allows it, outside the
+    /// loop so it never waits on the next wakeup.
+    func refreshShownNow(kind: String? = nil) {
         let now = Date.now
         let due = entries.filter { entry in
-            isEnabled(entry.id) && !fetchingIDs.contains(entry.id) && entry.schedule.allowsManualRefresh(now: now)
+            isEnabled(entry.id) && (kind ?? entry.provider.kind) == entry.provider.kind
+                && !fetchingIDs.contains(entry.id) && entry.schedule.allowsManualRefresh(now: now)
         }.map(\.id)
         guard !due.isEmpty else { return }
         // Taken now, not when the task starts, so a second click in between
@@ -380,8 +390,9 @@ final class UsageStore {
         fetchingIDs.remove(id)
         guard let index = entries.firstIndex(where: { $0.id == id }) else { return }
         switch outcome {
-        case let .success(snapshot):
+        case var .success(snapshot):
             let previous = entries[index].snapshot
+            snapshot.savedResets = snapshot.savedResets ?? previous?.savedResets
             entries[index].snapshot = snapshot
             snapshotObserver?(entries[index].id, previous, snapshot)
             entries[index].schedule.recordSuccess()

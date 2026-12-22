@@ -55,6 +55,12 @@ protocol HTTPUsageProvider: UsageProvider {
     /// The subscription, from the response or from what `authHeaders`
     /// read to build it. Nil when the provider has no way to know.
     func plan(from data: Data) -> UsagePlan?
+    /// Nil when the response does not say.
+    func savedResets(from data: Data) -> [SavedReset]?
+    func extraUsage(from data: Data) -> ExtraUsage?
+    /// The endpoint refused the request itself (400 or 403). True when the
+    /// provider took something optional out, so it is worth sending again.
+    func simplifyRequest() -> Bool
     /// Drops credentials cached between fetches for this option and reports
     /// whether there were any, so a rejection can be retried with a fresh
     /// read once.
@@ -68,6 +74,18 @@ extension HTTPUsageProvider {
 
     func plan(from data: Data) -> UsagePlan? {
         nil
+    }
+
+    func savedResets(from data: Data) -> [SavedReset]? {
+        nil
+    }
+
+    func extraUsage(from data: Data) -> ExtraUsage? {
+        nil
+    }
+
+    func simplifyRequest() -> Bool {
+        false
     }
 
     func fetchUsage() async throws -> UsageSnapshot {
@@ -110,6 +128,9 @@ extension HTTPUsageProvider {
             let retryAfter = http.value(forHTTPHeaderField: "Retry-After").flatMap(TimeInterval.init)
             throw ProviderError.rateLimited(retryAfter: retryAfter)
         }
+        if http.statusCode == 400 || http.statusCode == 403, simplifyRequest() {
+            return try await fetchOnce(via: option)
+        }
         if http.statusCode == 401 || http.statusCode == 403 {
             return nil
         }
@@ -120,7 +141,9 @@ extension HTTPUsageProvider {
             windows: parseWindows(from: data),
             fetchedAt: .now,
             authOptionID: option.id,
-            plan: plan(from: data)
+            plan: plan(from: data),
+            savedResets: savedResets(from: data),
+            extraUsage: extraUsage(from: data)
         )
     }
 }

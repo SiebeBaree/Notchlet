@@ -48,6 +48,18 @@ struct CodexUsageProviderTests {
         #expect(windows.map(\.usedFraction) == [0.4, 0.65])
     }
 
+    @Test func readsTheResetCountAndTheCredits() {
+        let data = Data("""
+        { "plan_type": "plus", "credits": { "has_credits": true, "unlimited": false, "balance": "2473.17" },
+          "rate_limit_reset_credits": { "available_count": 2 } }
+        """.utf8)
+        let provider = CodexUsageProvider()
+        #expect(provider.savedResets(from: data)?.count == 2)
+        #expect(provider.extraUsage(from: data) == ExtraUsage(isOn: true, creditsLeft: 2473.17))
+        #expect(provider.savedResets(from: Data("{}".utf8)) == nil)
+        #expect(provider.extraUsage(from: Data("{}".utf8)) == nil)
+    }
+
     @Test func missingRateLimitGivesNoWindows() throws {
         #expect(try CodexUsageProvider().parseWindows(from: Data("{}".utf8)).isEmpty)
     }

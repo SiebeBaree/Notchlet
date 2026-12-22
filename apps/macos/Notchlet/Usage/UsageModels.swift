@@ -23,6 +23,12 @@ nonisolated struct UsageWindow: Codable, Equatable, Identifiable, Sendable {
         return min(max(resetsAt.timeIntervalSince(now) / duration, 0), 1)
     }
 
+    /// "weekly" in "the weekly limit"; "5h" and a model's name stay as they
+    /// are.
+    var nameInText: String {
+        ["Daily", "Weekly", "Monthly", "Annual"].contains(label) ? label.lowercased() : label
+    }
+
     /// Mirrors the Codex CLI, whose plans variously get 5h+weekly, weekly
     /// only or monthly: known lengths match with 5% tolerance, anything
     /// else reads as its raw length.
@@ -49,12 +55,25 @@ struct UsageSnapshot: Codable, Equatable {
     var authOptionID: String?
     /// The subscription behind these limits, when the provider says.
     var plan: UsagePlan?
+    /// Nil when this fetch could not tell, which is not the same as none:
+    /// the store then keeps what the fetch before said.
+    var savedResets: [SavedReset]?
+    var extraUsage: ExtraUsage?
 
     /// What the summary gauge shows: the shortest window, the one that runs
     /// out in normal use. Among equals the first wins, so a provider whose
     /// windows share one cycle lists the headline first.
     var primaryWindow: UsageWindow? {
         windows.min { $0.duration < $1.duration }
+    }
+
+    /// The limit that ran out under an agent: the fullest one, the last to
+    /// reset among equals. Not only at 100%, since a provider rounds its
+    /// numbers and can refuse a prompt just before it.
+    nonisolated var stoppingWindow: UsageWindow? {
+        windows.filter { $0.usedFraction >= 0.9 }.max {
+            ($0.usedFraction, $0.resetsAt ?? .distantPast) < ($1.usedFraction, $1.resetsAt ?? .distantPast)
+        }
     }
 }
 

@@ -1,4 +1,5 @@
 import Foundation
+import os
 
 /// Reads the tokens in an account's `auth.json` and calls the endpoint
 /// behind the CLI's `/status` screen. Which windows exist is decided
@@ -44,7 +45,7 @@ struct CodexUsageProvider: HTTPUsageProvider {
 
     func fetchUsage() async throws -> UsageSnapshot {
         do {
-            return try await fetchFromEndpoint()
+            return try await addingResetExpiries(to: fetchFromEndpoint())
         } catch ProviderError.notAvailable(.expired) {
             guard let codex = CodexAppServer.executable() else { throw ProviderError.notAvailable(.expired) }
             let limits = try await CodexAppServer.limits(executable: codex, codexHome: codexAccount.home)
@@ -52,9 +53,42 @@ struct CodexUsageProvider: HTTPUsageProvider {
                 windows: limits.windows,
                 fetchedAt: .now,
                 authOptionID: Self.cliOption.id,
-                plan: UsagePlan.chatGPT(planType: limits.planType)
+                plan: UsagePlan.chatGPT(planType: limits.planType),
+                savedResets: limits.savedResets,
+                extraUsage: limits.extraUsage
             )
         }
+    }
+
+    private struct ResetDetails {
+        let count: Int
+        let readAt: Date
+        let resets: [SavedReset]
+    }
+
+    private let resetDetails = OSAllocatedUnfairLock<ResetDetails?>(initialState: nil)
+
+    /// The usage endpoint only counts saved resets and the one that lists
+    /// them answers 429 most of the time. Codex itself knows when each
+    /// expires, so it is asked when the count changes and once a day.
+    private func addingResetExpiries(to snapshot: UsageSnapshot) async -> UsageSnapshot {
+        guard let counted = snapshot.savedResets, !counted.isEmpty else { return snapshot }
+        var snapshot = snapshot
+        if let known = resetDetails.withLock({ $0 }), known.count == counted.count,
+           known.readAt.timeIntervalSinceNow > -24 * 3600
+        {
+            snapshot.savedResets = known.resets
+            return snapshot
+        }
+        if let codex = CodexAppServer.executable(),
+           let limits = try? await CodexAppServer.limits(executable: codex, codexHome: codexAccount.home),
+           let detailed = limits.savedResets, detailed.count == counted.count
+        {
+            snapshot.savedResets = detailed
+        }
+        let details = ResetDetails(count: counted.count, readAt: .now, resets: snapshot.savedResets ?? counted)
+        resetDetails.withLock { $0 = details }
+        return snapshot
     }
 
     func authHeaders(for option: AuthOption) throws -> [String: String] {
@@ -94,6 +128,37 @@ struct CodexUsageProvider: HTTPUsageProvider {
         let decoder = JSONDecoder()
         decoder.keyDecodingStrategy = .convertFromSnakeCase
         return UsagePlan.chatGPT(planType: (try? decoder.decode(Response.self, from: data))?.planType)
+    }
+
+    /// A saved Codex reset empties every limit.
+    nonisolated static let resetWindowIDs = ["primary", "secondary"]
+
+    func savedResets(from data: Data) -> [SavedReset]? {
+        struct Response: Decodable {
+            struct Resets: Decodable { var availableCount: Int }
+            var rateLimitResetCredits: Resets?
+        }
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        guard let resets = (try? decoder.decode(Response.self, from: data))?.rateLimitResetCredits else { return nil }
+        let count = min(max(resets.availableCount, 0), 50)
+        return Array(repeating: SavedReset(windowIDs: Self.resetWindowIDs), count: count)
+    }
+
+    func extraUsage(from data: Data) -> ExtraUsage? {
+        struct Response: Decodable {
+            struct Credits: Decodable {
+                var hasCredits: Bool
+                var balance: String?
+            }
+
+            var credits: Credits?
+        }
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        return (try? decoder.decode(Response.self, from: data))?.credits.map {
+            ExtraUsage(isOn: $0.hasCredits, creditsLeft: $0.balance.flatMap(Double.init))
+        }
     }
 
     /// `rate_limit.primary_window` and `secondary_window`, either of which

@@ -19,6 +19,9 @@ nonisolated enum CodexAppServer {
     struct Limits: Sendable {
         var windows: [UsageWindow]
         var planType: String?
+        /// Nil when Codex only knows how many there are.
+        var savedResets: [SavedReset]?
+        var extraUsage: ExtraUsage?
     }
 
     /// Throws `.notAvailable(.expired)` when Codex could not renew the login.
@@ -59,6 +62,21 @@ nonisolated enum CodexAppServer {
                     var primary: Window?
                     var secondary: Window?
                     var planType: String?
+                    var credits: Credits?
+                }
+
+                struct Credits: Decodable {
+                    var hasCredits: Bool
+                    var balance: String?
+                }
+
+                struct Resets: Decodable {
+                    struct Reset: Decodable {
+                        var status: String
+                        var expiresAt: TimeInterval?
+                    }
+
+                    var credits: [Reset]?
                 }
 
                 struct Window: Decodable {
@@ -68,6 +86,7 @@ nonisolated enum CodexAppServer {
                 }
 
                 var rateLimits: Snapshot
+                var rateLimitResetCredits: Resets?
             }
 
             var result: Result?
@@ -102,7 +121,18 @@ nonisolated enum CodexAppServer {
                 window(limits.primary, id: "primary", fallback: 5 * 3600),
                 window(limits.secondary, id: "secondary", fallback: 7 * 24 * 3600),
             ].compactMap(\.self),
-            planType: limits.planType
+            planType: limits.planType,
+            savedResets: decoded.result?.rateLimitResetCredits?.credits?
+                .filter { $0.status == "available" }
+                .map {
+                    SavedReset(
+                        windowIDs: CodexUsageProvider.resetWindowIDs,
+                        expiresAt: $0.expiresAt.map(Date.init(timeIntervalSince1970:))
+                    )
+                },
+            extraUsage: limits.credits.map {
+                ExtraUsage(isOn: $0.hasCredits, creditsLeft: $0.balance.flatMap(Double.init))
+            }
         )
     }
 
