@@ -1,5 +1,6 @@
 import Foundation
 @testable import Notchlet
+import os
 import Testing
 
 struct HistoryIngestorTests {
@@ -7,11 +8,15 @@ struct HistoryIngestorTests {
         var events: [UsageEvent] = []
         var requestedSince: [Date?] = []
         var error: Error?
-        var delay: Duration = .zero
+        /// Runs once, while the first read is busy.
+        var duringRead: (@Sendable () async throws -> Void)?
 
         func events(since: Date?) async throws -> [UsageEvent] {
             requestedSince.append(since)
-            try await Task.sleep(for: delay)
+            if let duringRead {
+                self.duringRead = nil
+                try await duringRead()
+            }
             if let error {
                 throw error
             }
@@ -128,13 +133,18 @@ struct HistoryIngestorTests {
         defer { try? FileManager.default.removeItem(at: store.directory) }
         let source = StubSource()
         source.events = [event("2026-08-20T10:00:00Z")]
-        source.delay = .milliseconds(200)
         let ingestor = HistoryIngestor(archives: store, calendar: utc)
+        let later = date("2026-09-10T15:00:00Z")
+        let second = OSAllocatedUnfairLock<Task<ProviderHistory, any Error>?>(initialState: nil)
+        source.duringRead = {
+            let task = Task { try await ingestor.ingest("p", from: source, now: later) }
+            second.withLock { $0 = task }
+            // Long enough for it to get in line.
+            try await Task.sleep(for: .milliseconds(200))
+        }
 
-        async let first = ingestor.ingest("p", from: source, now: date("2026-09-03T15:00:00Z"))
-        try await Task.sleep(for: .milliseconds(50))
-        async let second = ingestor.ingest("p", from: source, now: date("2026-09-10T15:00:00Z"))
-        let (a, b) = try await (first, second)
+        let a = try await ingestor.ingest("p", from: source, now: date("2026-09-03T15:00:00Z"))
+        let b = try await second.withLock { $0 }?.value
 
         #expect(source.requestedSince.count == 1)
         #expect(a == b)

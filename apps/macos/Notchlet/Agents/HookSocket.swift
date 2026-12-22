@@ -97,10 +97,11 @@ final nonisolated class HookSocket {
         unlink(path)
     }
 
-    /// Until the message parses, the peer closes, 300ms pass with nothing
-    /// new, or the cap is hit.
+    /// Until the message parses, the peer closes, 2s pass with nothing new,
+    /// or the cap is hit. As long as `nc` itself waits: on a busy Mac the
+    /// payload can come well after the header.
     private static func readMessage(from client: Int32) -> Data {
-        var timeout = timeval(tv_sec: 0, tv_usec: 300_000)
+        var timeout = timeval(tv_sec: 2, tv_usec: 0)
         setsockopt(client, SOL_SOCKET, SO_RCVTIMEO, &timeout, socklen_t(MemoryLayout<timeval>.size))
         var data = Data()
         var chunk = [UInt8](repeating: 0, count: 4096)

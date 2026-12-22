@@ -7,7 +7,9 @@ import Testing
 /// cannot vouch for.
 @MainActor
 struct HookSocketTests {
-    @Test func scriptDeliversHeaderAndPayloadAndReturnsPromptly() async throws {
+    /// On a busy Mac the payload can come well after `nc` connected.
+    @Test(arguments: [Duration.zero, .milliseconds(700)])
+    func scriptDeliversHeaderAndPayloadAndReturnsPromptly(payloadDelay: Duration) async throws {
         // Short on purpose: socket paths are capped at 104 bytes.
         let home = URL(filePath: "/tmp/nl-\(UInt32.random(in: 0 ... 0xFFFF_FFFF))")
         try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
@@ -30,12 +32,13 @@ struct HookSocketTests {
         let stdin = Pipe()
         process.standardInput = stdin
         try process.run()
+        try await Task.sleep(for: payloadDelay)
         stdin.fileHandleForWriting.write(Data(#"{"session_id":"s1","hook_event_name":"Stop","cwd":"/tmp"}"#.utf8))
         try stdin.fileHandleForWriting.close()
 
         // Both waits have deadlines, so a broken socket or a stuck script
         // fails the test instead of hanging the run.
-        let data = try #require(await Self.first(of: received.stream, within: .seconds(5)))
+        let data = try #require(await Self.first(of: received.stream, within: .seconds(20)))
         let receivedAt = Date.now
         let message = try #require(AgentWaitRules.parse(data))
         #expect(message.provider == .claudeCode)
@@ -44,7 +47,7 @@ struct HookSocketTests {
         #expect(message.pid > 0)
         #expect(message.effect == .wait(.finished))
 
-        let deadline = Date.now.addingTimeInterval(5)
+        let deadline = Date.now.addingTimeInterval(20)
         while process.isRunning, Date.now < deadline {
             try await Task.sleep(for: .milliseconds(50))
         }

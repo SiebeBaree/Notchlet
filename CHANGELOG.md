@@ -27,6 +27,8 @@
   your latest commit that holds the same key.
 - Open the notch with a keyboard shortcut. You record it in settings.
 - Pick the display the notch shows on, or hide it in full screen.
+- Stop missing a waiting agent on a busy Mac. Notchlet gave up on a hook that
+  took more than 300 ms to send its message, and now waits two seconds.
 
 ## 0.9.2
 
