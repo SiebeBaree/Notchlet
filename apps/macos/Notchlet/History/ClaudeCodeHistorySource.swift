@@ -28,6 +28,8 @@ nonisolated struct ClaudeCodeHistorySource: UsageHistorySource {
 /// the message id and the full usage, so the event id is the message id.
 /// `<synthetic>` is Claude Code's own filler and never a billed request.
 /// Older lines have only the cache-write total, all of it 5-minute.
+/// Fast mode bills at its own rate but leaves the model id bare, so the model
+/// gets a `-fast` suffix here.
 nonisolated enum ClaudeCodeLogParser: LogLineParser {
     struct State: Sendable {}
 
@@ -50,7 +52,7 @@ nonisolated enum ClaudeCodeLogParser: LogLineParser {
         )
         return UsageEvent(
             id: message.id ?? record.requestId,
-            model: message.model,
+            model: message.model.map { usage.speed == "fast" ? $0 + "-fast" : $0 },
             timestamp: timestamp,
             tokens: tokens,
             reportedCost: record.costUSD
@@ -75,8 +77,10 @@ nonisolated enum ClaudeCodeLogParser: LogLineParser {
                 var cacheReadInputTokens: Int?
                 var cacheCreationInputTokens: Int?
                 var cacheCreation: CacheCreation?
+                var speed: String?
 
                 enum CodingKeys: String, CodingKey {
+                    case speed
                     case inputTokens = "input_tokens"
                     case outputTokens = "output_tokens"
                     case cacheReadInputTokens = "cache_read_input_tokens"

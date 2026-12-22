@@ -54,7 +54,7 @@ nonisolated struct ModelPrice: Hashable, Sendable {
 /// unpriced model is named in the pane instead. Kept by hand because the
 /// public catalogs lag new models by weeks. Standard short-context rates;
 /// daily token totals cannot determine per-request context or service tiers.
-/// Latest OpenAI and Anthropic model rates checked December 12, 2026:
+/// Latest OpenAI and Anthropic model rates checked December 22, 2026:
 /// https://developers.openai.com/api/docs/pricing
 /// https://platform.claude.com/docs/en/about-claude/pricing
 nonisolated enum ModelPrices {
@@ -134,7 +134,8 @@ nonisolated enum ModelPrices {
     }
 
     static let table: [String: ModelPrice] = [
-        // Anthropic. Opus 4 and 4.1 were the last at the old rate.
+        // Anthropic. Opus 4 and 4.1 were the last at the old rate. Claude Code
+        // usage in fast mode carries `-fast`.
         "claude-opus-4": .anthropic(input: 15, output: 75),
         "claude-opus-4-1": .anthropic(input: 15, output: 75),
         "claude-opus-4-5": .anthropic(input: 5, output: 25),
@@ -147,11 +148,14 @@ nonisolated enum ModelPrices {
         "claude-opus-5-fast": .anthropic(input: 10, output: 50),
         "claude-opus-5-5": .anthropic(input: 4, output: 20, cacheRead: 0.2),
         "claude-opus-5-5-fast": .anthropic(input: 8, output: 40, cacheRead: 0.4),
+        "claude-opus-5-6": .anthropic(input: 4, output: 20, cacheRead: 0.2),
+        "claude-opus-5-6-fast": .anthropic(input: 8, output: 40, cacheRead: 0.4),
         "claude-sonnet-4": .anthropic(input: 3, output: 15),
         "claude-sonnet-4-5": .anthropic(input: 3, output: 15),
         "claude-sonnet-4-6": .anthropic(input: 3, output: 15),
         "claude-sonnet-5": .anthropic(input: 2, output: 10),
         "claude-sonnet-5-5": .anthropic(input: 2, output: 10, cacheRead: 0.1),
+        "claude-sonnet-5-6": .anthropic(input: 2, output: 10, cacheRead: 0.1),
         "claude-haiku-4-5": .anthropic(input: 1, output: 5),
         // Prompts over 100k tokens pay five times this.
         "claude-haiku-5-5": .anthropic(input: 0.1, output: 0.5),
@@ -236,6 +240,7 @@ nonisolated enum ModelPrices {
         "gpt-5.5-cyber": .openAI(input: 12.5, output: 75, cacheRead: 1.25),
         "gpt-5.6-cyber": .openAI(input: 12.5, output: 75, cacheRead: 1.25, cacheWrite: 15.625),
         "gpt-6-cyber": .openAI(input: 20, output: 100, cacheRead: 2, cacheWrite: 25),
+        "gpt-6.2-cyber": .openAI(input: 40, output: 200, cacheRead: 2, cacheWrite: 50),
 
         // Google text rates checked December 19, 2026. Storage time is absent from the logs.
         // https://ai.google.dev/gemini-api/docs/pricing
@@ -289,7 +294,7 @@ nonisolated enum ModelPrices {
             cacheWrite1h: 0.25
         ),
 
-        // Open models OpenCode Go hosts, at its rates, checked December 16, 2026:
+        // Open models OpenCode Go hosts, at its rates, checked December 22, 2026:
         // https://opencode.ai/inference/go/v1/models
         // DeepSeek doubles weekday peak hours (UTC), which daily totals cannot see.
         "deepseek-v4.1-flash": ModelPrice(
@@ -306,7 +311,9 @@ nonisolated enum ModelPrices {
             cacheWrite5m: 0.3,
             cacheWrite1h: 0.3
         ),
+        "glm-5.3-fast": ModelPrice(input: 2.8, output: 8.8, cacheRead: 0.52, cacheWrite5m: 2.8, cacheWrite1h: 2.8),
         "glm-5.4": ModelPrice(input: 1.4, output: 4.4, cacheRead: 0.26, cacheWrite5m: 1.4, cacheWrite1h: 1.4),
+        "kimi-k3.1-pro-fast": ModelPrice(input: 4, output: 20, cacheRead: 0.4, cacheWrite5m: 4, cacheWrite1h: 4),
         "minimax-m4": ModelPrice(input: 0.8, output: 3.1, cacheRead: 0.05, cacheWrite5m: 0.8, cacheWrite1h: 0.8),
         "muse-ember-1.1": ModelPrice(
             input: 0.07,

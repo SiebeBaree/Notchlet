@@ -28,6 +28,11 @@ struct ClaudeCodeHistorySourceTests {
         #expect(event.reportedCost == nil)
     }
 
+    @Test func fastModeNamesTheModel() throws {
+        let fast = assistantLine.replacingOccurrences(of: #""speed":"standard""#, with: #""speed":"fast""#)
+        #expect(try #require(parse(fast)).model == "claude-fable-5-1-fast")
+    }
+
     @Test func legacyCacheCreationCountsAsFiveMinute() throws {
         let line = """
         {"type":"assistant","timestamp":"2025-06-01T10:00:00.000Z","requestId":"req_1","costUSD":0.0123,"message":{"id":"msg_old","model":"claude-sonnet-4-20250514","usage":{"input_tokens":10,"cache_creation_input_tokens":500,"cache_read_input_tokens":0,"output_tokens":20}}}
