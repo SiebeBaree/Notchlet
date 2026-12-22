@@ -70,7 +70,7 @@ export function History() {
             <div className="grid gap-4 md:grid-cols-[1.3fr_1fr]">
                 <ProductDemo
                     title="Browse your usage history"
-                    description="Daily activity, token counts and cost estimates, broken down by provider and model."
+                    description="Daily activity, token counts and cost estimates, broken down by provider, model and project."
                 >
                     <div
                         aria-hidden
@@ -99,7 +99,7 @@ export function History() {
                 <ProductDemo
                     compact
                     title="Secret scanning"
-                    description="Find secrets pasted into Claude Code and Codex chats. Scans run locally on Apple silicon Macs."
+                    description="Find secrets pasted into Claude Code and Codex chats, and see if they are also in git. Scans run locally on Apple silicon Macs."
                 >
                     <div aria-hidden className="flex h-44 items-center justify-center px-5">
                         <SecretScanPreview />
@@ -108,7 +108,7 @@ export function History() {
                 <ProductDemo
                     compact
                     title="Agent notifications"
-                    description="A blue outline means an agent finished its turn. Amber means it needs permission or an answer."
+                    description="A blue outline means an agent finished its turn. Amber means it needs an answer and red means it hit a limit. Open the notch and click one to go there."
                 >
                     <div aria-hidden className="flex h-44 items-center justify-center px-5">
                         <AgentNotificationsPreview />

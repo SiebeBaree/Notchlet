@@ -16,11 +16,11 @@ const questions: FaqItem[] = [
     },
     {
         q: "Which tools does it support?",
-        a: "Claude Code, Codex, OpenCode Go and Antigravity, with up to three providers visible at once. OpenCode Zen credits are not supported.",
+        a: "Claude Code, Codex, OpenCode Go and Antigravity, with up to three providers at once. You pick which of their limits the notch shows. OpenCode Zen credits are not supported.",
     },
     {
         q: "What does Notchlet send from my Mac?",
-        a: "Notchlet contacts your providers to retrieve usage data and checks for app updates. Release builds also send anonymous product analytics, which you can turn off in settings. Usage numbers, chat contents, credentials and secret findings are not included in analytics. Builds from source send no analytics.",
+        a: "Notchlet contacts your providers to retrieve usage data, reads their public status page when that fails and checks for app updates. Release builds also send anonymous product analytics, which you can turn off in settings. Usage numbers, chat contents, credentials and secret findings are not included in analytics. Builds from source send no analytics.",
     },
     {
         q: "Where does my usage history come from?",

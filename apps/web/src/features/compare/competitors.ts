@@ -27,7 +27,7 @@ export const notchlet: Facts = {
     tracks: "Claude Code, Codex, OpenCode and Antigravity, three at a time.",
     reads: "Saved provider logins or pasted credentials, then provider usage APIs.",
     history:
-        "Token counts, estimated API cost, a yearly activity graph and per-model usage from local logs and provider records.",
+        "Token counts, estimated API cost, a yearly activity graph and usage per model and project from local logs and provider records.",
     share: "A PNG of your numbers, graph and models.",
     price: "Free.",
     source: "MIT on GitHub.",
