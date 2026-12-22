@@ -23,6 +23,17 @@ nonisolated struct UsageLedger: Sendable {
         var id: String { "\(providerID)/\(model ?? "")" }
     }
 
+    struct ProjectUsage: Identifiable, Equatable, Sendable {
+        /// Nil for usage outside any project, and for days from before
+        /// projects were kept.
+        let project: String?
+        var providerIDs: Set<String>
+        var tokens: Int
+        var cost: Double?
+
+        var id: String { project ?? "" }
+    }
+
     struct DayUsage: Equatable, Sendable {
         let day: DayKey
         var summary: Summary
@@ -38,6 +49,25 @@ nonisolated struct UsageLedger: Sendable {
     /// Largest first.
     func models(_ days: ClosedRange<DayKey>) -> [ModelUsage] {
         Self.models(of: rows.filter { days.contains($0.day) })
+    }
+
+    /// Most expensive first, what has no project last.
+    func projects(_ days: ClosedRange<DayKey>) -> [ProjectUsage] {
+        var projects: [String?: ProjectUsage] = [:]
+        for row in rows where days.contains(row.day) {
+            var usage = projects[row.project]
+                ?? ProjectUsage(project: row.project, providerIDs: [], tokens: 0)
+            usage.providerIDs.insert(row.providerID)
+            usage.tokens += row.tokens.total
+            if let cost = ModelPrices.cost(of: row) {
+                usage.cost = (usage.cost ?? 0) + cost
+            }
+            projects[row.project] = usage
+        }
+        return projects.values.sorted {
+            ($0.project == nil ? 0 : 1, $0.cost ?? 0, $0.tokens, $0.id)
+                > ($1.project == nil ? 0 : 1, $1.cost ?? 0, $1.tokens, $1.id)
+        }
     }
 
     func activeDays(_ days: ClosedRange<DayKey>) -> Int {
@@ -274,14 +304,12 @@ final class UsageHistory {
         lastIngestAt = .now
     }
 
-    /// Account-wide sources stay out of the file, or every Mac would add
-    /// the same usage again.
     private func tradeWithOtherMacs() async {
         let providers = store.entries.map {
             LocalProvider(id: $0.provider.id, kind: $0.provider.kind, account: $0.provider.account?.key)
         }
         let since = today.advanced(by: -OtherMacs.sharedDays, calendar: calendar)
-        let mine = providersWithHistory.filter { $0.history?.coversEveryMac == false }.flatMap { provider in
+        let mine = providersWithHistory.flatMap { provider in
             let rows = (histories[provider.id]?.rows ?? []).filter { $0.day >= since }
             return providers.first { $0.id == provider.id }.map { OtherMacs.rows(rows, of: $0) } ?? []
         }
@@ -321,9 +349,14 @@ final class UsageHistory {
 
     func ledger(_ scope: Scope) -> UsageLedger {
         let ids = providerIDs(in: scope)
-        return UsageLedger(rows: ids.flatMap { histories[$0]?.rows ?? [] } + otherMacs.flatMap { mac in
+        return UsageLedger(rows: thisMacLedger(scope).rows + otherMacs.flatMap { mac in
             mac.rows.filter { ids.contains($0.providerID) }
         })
+    }
+
+    /// The only rows that know their project.
+    func thisMacLedger(_ scope: Scope) -> UsageLedger {
+        UsageLedger(rows: providerIDs(in: scope).flatMap { histories[$0]?.rows ?? [] })
     }
 
     /// Every Mac with usage in the span, this one first. Empty unless other
@@ -333,7 +366,7 @@ final class UsageHistory {
         let ids = providerIDs(in: scope)
         let here = MacUsage(
             id: ThisMac.id, name: thisMacName, isThisMac: true,
-            summary: UsageLedger(rows: ids.flatMap { histories[$0]?.rows ?? [] }).summary(span)
+            summary: thisMacLedger(scope).summary(span)
         )
         let others = otherMacs.map { mac in
             MacUsage(

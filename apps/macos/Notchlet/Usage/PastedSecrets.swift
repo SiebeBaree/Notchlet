@@ -43,6 +43,13 @@ enum PastedSecrets {
         return saved
     }
 
+    /// Cursor was a provider up to 0.9.2, and its settings page took a
+    /// pasted session token. Nobody can remove it there any more.
+    static func removeRetired() async {
+        guard hasSecret(providerID: "cursor", optionID: "token") else { return }
+        await remove(providerID: "cursor", optionID: "token")
+    }
+
     /// The flag clears only once the keychain confirms, so settings never
     /// claim a secret is gone while it is still there.
     @discardableResult

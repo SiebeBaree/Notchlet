@@ -8,6 +8,7 @@ import SwiftUI
 struct NotchView: View {
     private enum Pane {
         case usage
+        case editor
         case history
         case secrets
         case alerts
@@ -21,6 +22,8 @@ struct NotchView: View {
     let scanner: SecretScanner
     let alerts: UsageAlerts
     let waits: AgentWaits
+    let placement: NotchPlacement
+    let shortcut: OpenShortcut
     let notchSize: CGSize
     /// Grows the window before the card expands or the wait line appears,
     /// and shrinks it once the collapse animation has ended.
@@ -34,16 +37,24 @@ struct NotchView: View {
     @State private var openedAt: Date?
     @State private var openDebounce: Task<Void, Never>?
     @State private var isHovering = false
-    /// Mirrors `waits.isWaiting` while collapsed so the change can animate
-    /// and the window can shrink after it.
-    @State private var isOutlined = false
+    /// Mirrors `waits.lineKind` while collapsed so the change can animate,
+    /// the window can shrink after it and the line fades in its own color.
+    @State private var lineKind: AgentWait.Kind?
     /// The root's height as SwiftUI last laid it out, which lags the
     /// window by an update, and whether an expansion is waiting on it.
     @State private var rootHeight: CGFloat = 0
     @State private var expandsWhenRootGrows = false
+    /// A gauge is being dragged in the editor.
+    @State private var isDragging = false
+    /// The most gauges the main view had since the notch opened: getting
+    /// narrower would leave the pointer outside and close it.
+    @State private var widestGauges = 0
+
+    /// Open because someone wants it to be, not for a notification.
+    private var isInUse: Bool { isHovering || isDragging || shortcut.isHoldingOpen }
 
     private var expandedWidth: CGFloat {
-        max(notchSize.width + 220, 430)
+        NotchGeometry.expandedWidth(notchSize: notchSize, gauges: max(widestGauges, UsagePane.gaugeCount(in: store)))
     }
 
     /// The notification the notch holds open until it is dealt with: a
@@ -67,16 +78,22 @@ struct NotchView: View {
             shape
                 .onHover { hovering in
                     isHovering = hovering
-                    if hovering {
-                        waits.clearAll(by: "hover")
-                    } else if let notificationPane {
-                        // Leaving hands the notch back to the notification.
-                        focusedProviderID = nil
-                        show(notificationPane)
+                    if !hovering {
+                        shortcut.hold(false)
                     }
-                    setExpanded(hovering || notificationPane != nil)
-                    store.setPanelOpen(hovering)
-                    trackOpenClose(hovering: hovering)
+                    if !isDragging {
+                        hoverChanged(hovering)
+                    }
+                }
+                .onChange(of: isDragging) { _, dragging in
+                    if !dragging, !isHovering {
+                        hoverChanged(false)
+                    }
+                }
+                .onChange(of: shortcut.isHoldingOpen) { _, isOpen in
+                    if !isHovering, !isDragging {
+                        hoverChanged(isOpen)
+                    }
                 }
             Spacer(minLength: 0)
         }
@@ -93,9 +110,9 @@ struct NotchView: View {
                 animateExpansion()
             }
         }
-        .onChange(of: waits.isWaiting, initial: true) { _, waiting in
+        .onChange(of: waits.lineKind, initial: true) { _, kind in
             if !isExpanded {
-                setOutlined(waiting)
+                setLine(kind)
             }
         }
         .onChange(of: notificationPane, initial: true) { _, target in
@@ -103,18 +120,31 @@ struct NotchView: View {
             if let target {
                 // Someone reading another pane is not interrupted; they see
                 // it when they leave.
-                if !isHovering || onNotification {
+                if !isInUse || onNotification {
                     showNotification(target)
                 }
             } else {
                 if onNotification {
                     show(.usage)
                 }
-                if !isHovering {
+                if !isInUse {
                     setExpanded(false)
                 }
             }
         }
+    }
+
+    private func hoverChanged(_ hovering: Bool) {
+        if hovering {
+            waits.markSeen()
+        } else if let notificationPane {
+            // Leaving hands the notch back to the notification.
+            focusedProviderID = nil
+            show(notificationPane)
+        }
+        setExpanded(hovering || notificationPane != nil)
+        store.setPanelOpen(hovering)
+        trackOpenClose(hovering: hovering)
     }
 
     /// Not through `setPanelOpen`: a notification is not the user looking
@@ -129,7 +159,7 @@ struct NotchView: View {
     }
 
     private var shape: some View {
-        let growth = isOutlined ? NotchGeometry.waitInset : 0
+        let growth = lineKind == nil ? 0 : NotchGeometry.waitInset
         let bottomRadius: CGFloat = isExpanded ? 20 : 10 + growth
         return ZStack(alignment: .top) {
             if isExpanded {
@@ -148,9 +178,9 @@ struct NotchView: View {
             )
         )
         .overlay {
-            if isOutlined {
+            if let lineKind {
                 WaitOutline(
-                    color: waits.needsInput ? NSColor(NotchPalette.amber) : .systemBlue,
+                    color: NSColor(lineKind.color),
                     topRadius: NotchGeometry.notchTopCornerRadius,
                     bottomRadius: bottomRadius,
                     inset: NotchGeometry.waitLineInset,
@@ -159,19 +189,27 @@ struct NotchView: View {
                 .transition(.opacity)
             }
         }
+        .onChange(of: UsagePane.gaugeCount(in: store)) { _, gauges in
+            if isExpanded {
+                widestGauges = max(widestGauges, gauges)
+            }
+        }
+        // A row leaves when its terminal comes to the front, which no click
+        // in here animates.
+        .animation(.spring(duration: 0.3, bounce: 0.1), value: waits.waits.count)
     }
 
     /// The window is resized around the animation the way `setExpanded`
     /// does.
-    private func setOutlined(_ outlined: Bool) {
-        guard outlined != isOutlined else { return }
-        if outlined {
+    private func setLine(_ kind: AgentWait.Kind?) {
+        guard kind != lineKind else { return }
+        if kind != nil {
             resizePanel(false, true)
         }
         withAnimation(.spring(duration: 0.35, bounce: 0.15), completionCriteria: .removed) {
-            isOutlined = outlined
+            lineKind = kind
         } completion: {
-            if !isOutlined, !isExpanded {
+            if lineKind == nil, !isExpanded {
                 resizePanel(false, false)
             }
         }
@@ -201,12 +239,13 @@ struct NotchView: View {
             isExpanded = false
             // A wait that arrived while the card was open shows on the
             // way back down.
-            isOutlined = waits.isWaiting
+            lineKind = waits.lineKind
             focusedProviderID = nil
             pane = .usage
+            widestGauges = 0
         } completion: {
             if !isExpanded {
-                resizePanel(false, isOutlined)
+                resizePanel(false, lineKind != nil)
             }
         }
     }
@@ -214,7 +253,8 @@ struct NotchView: View {
     private func animateExpansion() {
         withAnimation(.spring(duration: 0.35, bounce: 0.15)) {
             isExpanded = true
-            isOutlined = false
+            lineKind = nil
+            widestGauges = UsagePane.gaugeCount(in: store)
         }
     }
 
@@ -236,6 +276,9 @@ struct NotchView: View {
         }
     }
 
+    /// Either side of everything under the cutout.
+    private static let inset: CGFloat = 20
+
     private var expandedContent: some View {
         VStack(alignment: .leading, spacing: 12) {
             // Leave room for the physical notch cutout.
@@ -244,7 +287,9 @@ struct NotchView: View {
             switch pane {
             case .settings:
                 NotchSettingsView(
-                    store: store, history: history, updater: updater, scanner: scanner, alerts: alerts, waits: waits
+                    store: store, history: history, updater: updater, scanner: scanner, alerts: alerts, waits: waits,
+                    placement: placement, shortcut: shortcut,
+                    editMainView: { show(.editor) }
                 )
             case .secrets:
                 SecretsPane(scanner: scanner)
@@ -255,51 +300,86 @@ struct NotchView: View {
             case .history:
                 HistoryPane(history: history, scope: Binding(get: { resolvedScope }, set: { historyScope = $0 }))
             case .usage:
-                UsagePane(store: store, focusedProviderID: $focusedProviderID, showHistory: showHistory)
+                WaitList(waits: waits, store: store)
+                UsagePane(
+                    store: store, focusedProviderID: $focusedProviderID, width: expandedWidth - 2 * Self.inset,
+                    showHistory: showHistory
+                )
+            case .editor:
+                MainViewEditor(store: store, isDragging: $isDragging) { show(.usage) }
             }
         }
-        .padding(.horizontal, 20)
+        .padding(.horizontal, Self.inset)
         .padding(.bottom, 16)
         .frame(maxWidth: .infinity, alignment: .leading)
         .overlay(alignment: .topLeading) { cornerHeader }
         .overlay(alignment: .topTrailing) { cornerIcons }
     }
 
-    /// The strip left of the cutout says how old the numbers are. A lone
-    /// provider's name sits there with its age under it, since the pane
-    /// leaves the name out; several providers get the refresh button and
-    /// the oldest age, which the full icon row on the right has no room for.
-    @ViewBuilder
+    /// The strip left of the cutout says how old the numbers are, and has
+    /// the way into the editor. A lone provider's name sits there with its
+    /// age under it, since the pane leaves the name out; several providers
+    /// get the refresh button and the oldest age, which the full icon row on
+    /// the right has no room for. During an outage the age makes way.
     private var cornerHeader: some View {
-        if pane == .usage {
-            let groups = UsagePane.shownGroups(in: store)
-            Group {
-                if groups.count == 1, let group = groups.first, let entry = group.entries.first {
-                    VStack(alignment: .leading, spacing: 0) {
-                        BrandRow(name: group.entries.count > 1 ? group.name : entry.provider.name,
-                                 logoAssetName: group.logoAssetName)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.6)
-                        if let fetchedAt = group.entries.compactMap(\.snapshot?.fetchedAt).min() {
-                            FetchAge(fetchedAt: fetchedAt)
-                                .font(.system(size: 10))
-                                .foregroundStyle(.white.opacity(0.4))
-                                // Under the name, past the logo and its gap.
-                                .padding(.leading, 20)
+        Group {
+            if pane == .editor {
+                Text("Main view")
+                    .font(.system(size: 12, weight: .bold))
+                    .foregroundStyle(.white)
+            } else if pane == .usage {
+                HStack(spacing: 6) {
+                    let outage = UsagePane.outage(in: store)
+                    if let solo = UsagePane.soloGroup(in: store) {
+                        soloHeader(solo, outage: outage?.url)
+                    } else if !UsagePane.shownEntries(in: store).isEmpty {
+                        UsageRefreshButton(store: store, showsAge: outage == nil)
+                        if let outage {
+                            OutageLink(title: "\(outage.name) is down", url: outage.url)
                         }
                     }
-                    .contentShape(.rect)
-                    .onTapGesture { showHistory(for: entry.id) }
-                } else if groups.count > 1 {
-                    UsageRefreshButton(store: store, showsAge: true)
+                    // Nothing to pick from with a single limit.
+                    if outage == nil,
+                       UsagePane.shownEntries(in: store).flatMap({ $0.snapshot?.windows ?? [] }).count > 1
+                    {
+                        NotchIconButton(systemName: "slider.horizontal.3") { show(.editor) }
+                    }
                 }
             }
-            .frame(
-                maxWidth: (expandedWidth - notchSize.width) / 2 + NotchGeometry.notchTopCornerRadius - 26,
-                alignment: .leading
+        }
+        .frame(
+            maxWidth: (expandedWidth - notchSize.width) / 2 + NotchGeometry.notchTopCornerRadius - 26,
+            alignment: .leading
+        )
+        .frame(height: notchSize.height)
+        .padding(.leading, Self.inset)
+    }
+
+    private func soloHeader(_ group: ProviderGroup, outage: URL?) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            BrandRow(
+                name: group.entries.count > 1 ? group.name : group.entries.first?.provider.name ?? group.name,
+                logoAssetName: group.logoAssetName
             )
-            .frame(height: notchSize.height)
+            .lineLimit(1)
+            .minimumScaleFactor(0.6)
+            Group {
+                if let outage {
+                    OutageLink(title: "is down", url: outage)
+                } else if let fetchedAt = group.entries.compactMap(\.snapshot?.fetchedAt).min() {
+                    FetchAge(fetchedAt: fetchedAt)
+                        .font(.system(size: 10))
+                        .foregroundStyle(.white.opacity(0.4))
+                }
+            }
+            // Under the name, past the logo and its gap.
             .padding(.leading, 20)
+        }
+        .contentShape(.rect)
+        .onTapGesture {
+            if let id = group.entries.first?.id {
+                showHistory(for: id)
+            }
         }
     }
 
@@ -379,7 +459,7 @@ struct NotchView: View {
         case .history:
             history.ingestIfStale()
             Analytics.capture(.historyOpened(scope: resolvedScope.rawValue))
-        case .usage, .secrets, .alerts, .releaseNotes:
+        case .usage, .editor, .secrets, .alerts, .releaseNotes:
             break
         }
     }

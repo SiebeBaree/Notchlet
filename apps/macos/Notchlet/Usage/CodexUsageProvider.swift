@@ -1,4 +1,5 @@
 import Foundation
+import os
 
 /// Reads the tokens in an account's `auth.json` and calls the endpoint
 /// behind the CLI's `/status` screen. Which windows exist is decided
@@ -27,6 +28,7 @@ struct CodexUsageProvider: HTTPUsageProvider {
     /// after launch.
     var setup: AnyHashable? { codexAccount }
     var account: ProviderAccount? { codexAccount.account }
+    let statusPage: StatusPage? = .openAI
 
     init(account: CodexAccount = .default) {
         codexAccount = account
@@ -44,7 +46,7 @@ struct CodexUsageProvider: HTTPUsageProvider {
 
     func fetchUsage() async throws -> UsageSnapshot {
         do {
-            return try await fetchFromEndpoint()
+            return try await addingResetExpiries(to: fetchFromEndpoint())
         } catch ProviderError.notAvailable(.expired) {
             guard let codex = CodexAppServer.executable() else { throw ProviderError.notAvailable(.expired) }
             let limits = try await CodexAppServer.limits(executable: codex, codexHome: codexAccount.home)
@@ -52,9 +54,63 @@ struct CodexUsageProvider: HTTPUsageProvider {
                 windows: limits.windows,
                 fetchedAt: .now,
                 authOptionID: Self.cliOption.id,
-                plan: UsagePlan.chatGPT(planType: limits.planType)
+                plan: UsagePlan.chatGPT(planType: limits.planType),
+                savedResets: limits.savedResets,
+                extraUsage: limits.extraUsage,
+                accountKey: accountKey
             )
         }
+    }
+
+    var accountKey: String? {
+        CodexAccounts.login(at: codexAccount.authURL).map { ProviderAccount.key(for: $0.identity) }
+    }
+
+    /// The saved resets as Codex last listed them.
+    nonisolated struct ResetDetails: Equatable {
+        let resets: [SavedReset]
+        let nextReadAt: Date
+
+        func isCurrent(for counted: [SavedReset], now: Date) -> Bool {
+            resets.count == counted.count && nextReadAt > now
+        }
+
+        /// `listed` is nil when Codex gave no answer. It gets another try
+        /// soon, and until then the dates it gave before still hold.
+        static func after(
+            reading listed: [SavedReset]?, counted: [SavedReset], known: ResetDetails?, now: Date
+        ) -> ResetDetails {
+            if let listed, listed.count == counted.count {
+                return ResetDetails(resets: listed, nextReadAt: now.addingTimeInterval(24 * 3600))
+            }
+            let before = known.flatMap { $0.resets.count == counted.count ? $0.resets : nil }
+            return ResetDetails(resets: before ?? counted, nextReadAt: now.addingTimeInterval(3600))
+        }
+    }
+
+    private let resetDetails = OSAllocatedUnfairLock<ResetDetails?>(initialState: nil)
+
+    /// The usage endpoint only counts saved resets and the one that lists
+    /// them answers 429 most of the time. Codex itself knows when each
+    /// expires, so it is asked when the count changes and once a day.
+    private func addingResetExpiries(to snapshot: UsageSnapshot) async throws -> UsageSnapshot {
+        guard let counted = snapshot.savedResets, !counted.isEmpty else { return snapshot }
+        var snapshot = snapshot
+        let known = resetDetails.withLock { $0 }
+        if let known, known.isCurrent(for: counted, now: .now) {
+            snapshot.savedResets = known.resets
+            return snapshot
+        }
+        var listed: [SavedReset]?
+        if let codex = CodexAppServer.executable() {
+            listed = try? await CodexAppServer.limits(executable: codex, codexHome: codexAccount.home).savedResets
+        }
+        // Going to sleep cuts the answer off, which says nothing about Codex.
+        try Task.checkCancellation()
+        let details = ResetDetails.after(reading: listed, counted: counted, known: known, now: .now)
+        resetDetails.withLock { $0 = details }
+        snapshot.savedResets = details.resets
+        return snapshot
     }
 
     func authHeaders(for option: AuthOption) throws -> [String: String] {
@@ -94,6 +150,37 @@ struct CodexUsageProvider: HTTPUsageProvider {
         let decoder = JSONDecoder()
         decoder.keyDecodingStrategy = .convertFromSnakeCase
         return UsagePlan.chatGPT(planType: (try? decoder.decode(Response.self, from: data))?.planType)
+    }
+
+    /// A saved Codex reset empties every limit.
+    nonisolated static let resetWindowIDs = ["primary", "secondary"]
+
+    func savedResets(from data: Data) -> [SavedReset]? {
+        struct Response: Decodable {
+            struct Resets: Decodable { var availableCount: Int }
+            var rateLimitResetCredits: Resets?
+        }
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        guard let resets = (try? decoder.decode(Response.self, from: data))?.rateLimitResetCredits else { return nil }
+        let count = min(max(resets.availableCount, 0), 50)
+        return Array(repeating: SavedReset(windowIDs: Self.resetWindowIDs), count: count)
+    }
+
+    func extraUsage(from data: Data) -> ExtraUsage? {
+        struct Response: Decodable {
+            struct Credits: Decodable {
+                var hasCredits: Bool
+                var balance: String?
+            }
+
+            var credits: Credits?
+        }
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        return (try? decoder.decode(Response.self, from: data))?.credits.map {
+            ExtraUsage(isOn: $0.hasCredits, creditsLeft: $0.balance.flatMap(Double.init))
+        }
     }
 
     /// `rate_limit.primary_window` and `secondary_window`, either of which

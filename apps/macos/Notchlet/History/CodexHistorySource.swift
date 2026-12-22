@@ -51,6 +51,8 @@ nonisolated enum CodexLogParser: LogLineParser {
         var isLive = true
         /// Epoch seconds, from `session_meta`.
         var createdAt: TimeInterval?
+        /// The folder of the turn, or of the thread before its first one.
+        var folder: String?
     }
 
     struct Totals: Decodable, Equatable, Sendable {
@@ -98,6 +100,7 @@ nonisolated enum CodexLogParser: LogLineParser {
             if let model = record.payload?.model ?? record.payload?.modelName {
                 state.model = model
             }
+            state.folder = record.payload?.cwd ?? state.folder
         case "event_msg" where record.payload?.type == "task_started":
             if !state.isLive, let startedAt = record.payload?.startedAt,
                startedAt >= (state.createdAt ?? 0).rounded(.down)
@@ -128,7 +131,10 @@ nonisolated enum CodexLogParser: LogLineParser {
             output: delta.outputTokens
         )
         guard tokens.total > 0, let timestamp = UsageDate.parse(record.timestamp) else { return nil }
-        return UsageEvent(model: state.model.map { $0 + state.tierSuffix }, timestamp: timestamp, tokens: tokens)
+        return UsageEvent(
+            model: state.model.map { $0 + state.tierSuffix }, timestamp: timestamp, tokens: tokens,
+            project: ProjectName.of(state.folder)
+        )
     }
 
     /// Codex writes Fast as `priority` (older builds `fast`). Flex and
@@ -150,6 +156,7 @@ nonisolated enum CodexLogParser: LogLineParser {
         if let created = (payload["timestamp"] as? String).flatMap(UsageDate.parse) {
             state.createdAt = created.timeIntervalSince1970
         }
+        state.folder = payload["cwd"] as? String ?? state.folder
         let source = payload["source"]
         let isChild = payload["thread_source"] as? String == "subagent"
             || payload["forked_from_id"] is String
@@ -187,9 +194,10 @@ nonisolated enum CodexLogParser: LogLineParser {
             var info: Info?
             var startedAt: TimeInterval?
             var threadSettings: ThreadSettings?
+            var cwd: String?
 
             enum CodingKeys: String, CodingKey {
-                case type, model, info
+                case type, model, info, cwd
                 case modelName = "model_name"
                 case startedAt = "started_at"
                 case threadSettings = "thread_settings"

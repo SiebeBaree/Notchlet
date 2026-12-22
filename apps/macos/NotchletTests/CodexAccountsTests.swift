@@ -103,7 +103,11 @@ struct CodexAccountsTests {
         {"id":2,"result":{"ordinaryUsageAllowed":true,"rateLimits":{"limitId":"codex","limitName":null,\
         "primary":{"usedPercent":0,"windowDurationMins":300,"resetsAt":1797700310},\
         "secondary":{"usedPercent":81,"windowDurationMins":10080,"resetsAt":1797732478},\
-        "credits":{"hasCredits":true,"unlimited":false,"balance":"12.5"},"planType":"plus"}}}
+        "credits":{"hasCredits":true,"unlimited":false,"balance":"12.5"},"planType":"plus"},\
+        "rateLimitResetCredits":{"availableCount":1,"credits":[\
+        {"id":"a","resetType":"codexRateLimits","status":"available","grantedAt":1797000000,"expiresAt":1799000000},\
+        {"id":"b","resetType":"codexRateLimits","status":"redeemed","grantedAt":1797000000,"expiresAt":1799000000}\
+        ]}}}
         """.utf8)
 
         let limits = try CodexAppServer.parse(reply)
@@ -113,6 +117,10 @@ struct CodexAccountsTests {
         #expect(limits.windows[1].usedFraction == 0.81)
         #expect(limits.windows[0].resetsAt == Date(timeIntervalSince1970: 1_797_700_310))
         #expect(limits.planType == "plus")
+        #expect(limits.savedResets == [SavedReset(
+            windowIDs: ["primary", "secondary"], expiresAt: Date(timeIntervalSince1970: 1_799_000_000)
+        )])
+        #expect(limits.extraUsage == ExtraUsage(isOn: true, creditsLeft: 12.5))
     }
 
     @Test func aFailedRenewalReadsAsAnExpiredLogin() {

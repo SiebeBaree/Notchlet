@@ -37,16 +37,6 @@ nonisolated struct ModelPrice: Hashable, Sendable {
             cacheWrite1h: cacheWrite ?? input
         )
     }
-
-    static func cursor(input: Double, output: Double, cacheRead: Double, cacheWrite: Double) -> ModelPrice {
-        ModelPrice(
-            input: input,
-            output: output,
-            cacheRead: cacheRead,
-            cacheWrite5m: cacheWrite,
-            cacheWrite1h: cacheWrite
-        )
-    }
 }
 
 /// Lookup is exact after normalizing, never fuzzy: a guess between
@@ -59,11 +49,8 @@ nonisolated struct ModelPrice: Hashable, Sendable {
 /// https://platform.claude.com/docs/en/about-claude/pricing
 nonisolated enum ModelPrices {
     /// Without a day, the rate before any scheduled change.
-    static func price(for model: String, providerID: String? = nil, on day: DayKey? = nil) -> ModelPrice? {
+    static func price(for model: String, on day: DayKey? = nil) -> ModelPrice? {
         let name = normalize(model)
-        if providerID == "cursor", let price = cursorTable[name] {
-            return price
-        }
         if let day, let later = laterRates[name], day >= later.from {
             return later.price
         }
@@ -76,7 +63,7 @@ nonisolated enum ModelPrices {
             return reported
         }
         guard let model = row.model,
-              let price = price(for: model, providerID: row.providerID, on: row.day) else { return nil }
+              let price = price(for: model, on: row.day) else { return nil }
         return price.cost(of: row.tokens)
     }
 
@@ -323,15 +310,6 @@ nonisolated enum ModelPrices {
             cacheWrite1h: 0.07
         ),
         "qwen4-max": ModelPrice(input: 1.5, output: 4.5, cacheRead: 0.075, cacheWrite5m: 1.875, cacheWrite1h: 3),
-
-        // Cursor's own models and its router, as the usage export names them.
-        "auto": .cursor(input: 1.25, output: 6, cacheRead: 0.25, cacheWrite: 1.25),
-        "composer-1": .cursor(input: 1.25, output: 10, cacheRead: 0.125, cacheWrite: 1.25),
-        "composer-1.5": .cursor(input: 3.5, output: 17.5, cacheRead: 0.35, cacheWrite: 3.5),
-        "composer-2": .cursor(input: 0.5, output: 2.5, cacheRead: 0.2, cacheWrite: 0.5),
-        "composer-2-fast": .cursor(input: 1.5, output: 7.5, cacheRead: 0.35, cacheWrite: 1.5),
-        "composer-2.5": .cursor(input: 0.5, output: 2.5, cacheRead: 0.2, cacheWrite: 0.5),
-        "composer-2.5-fast": .cursor(input: 3, output: 15, cacheRead: 0.5, cacheWrite: 3),
     ]
 
     /// Promotions with a published end. Usage from `from` on pays `price`, so
@@ -356,34 +334,4 @@ nonisolated enum ModelPrices {
             "gemini-3.8-flash": (january, flash),
         ]
     }()
-
-    /// Cursor rates can differ from the vendor's API. Scope these to Cursor history.
-    /// Checked December 16, 2026: https://cursor.com/docs/models-and-pricing
-    /// (it now redirects to Grok Build's page, which lists the same table).
-    /// A dash in the cache-write column means ordinary input, with no separate write fee.
-    private static let cursorTable: [String: ModelPrice] = [
-        "grok-4.5": .cursor(input: 2, output: 6, cacheRead: 0.5, cacheWrite: 2),
-        "grok-4.5-fast": .cursor(input: 4, output: 18, cacheRead: 1, cacheWrite: 4),
-        "grok-4.6": .cursor(input: 2, output: 6, cacheRead: 0.5, cacheWrite: 2),
-        "grok-4.6-fast": .cursor(input: 4, output: 12, cacheRead: 1, cacheWrite: 4),
-        "grok-4.7": .cursor(input: 2, output: 6, cacheRead: 0.5, cacheWrite: 2),
-        "grok-4.7-fast": .cursor(input: 4, output: 12, cacheRead: 1, cacheWrite: 4),
-        "grok-4.7-500k": .cursor(input: 4, output: 12, cacheRead: 1, cacheWrite: 4),
-        "grok-4.7-500k-fast": .cursor(input: 6, output: 18, cacheRead: 1.5, cacheWrite: 6),
-        "deepseek-v4.1-flash-1017": .cursor(input: 0.3, output: 1.2, cacheRead: 0.006, cacheWrite: 0.3),
-        "gemini-2.5-flash": .cursor(input: 0.3, output: 2.5, cacheRead: 0.03, cacheWrite: 0.3),
-        "gemini-3-flash": .cursor(input: 0.5, output: 3, cacheRead: 0.05, cacheWrite: 0.5),
-        "gemini-3-pro": .cursor(input: 2, output: 12, cacheRead: 0.2, cacheWrite: 2),
-        "gemini-3.1-pro": .cursor(input: 2, output: 12, cacheRead: 0.2, cacheWrite: 2),
-        "gemini-3.6-flash": .cursor(input: 1.5, output: 7.5, cacheRead: 0.15, cacheWrite: 1.5),
-        "glm-5.2": .cursor(input: 1.4, output: 4.4, cacheRead: 0.26, cacheWrite: 1.4),
-        "glm-5.3": .cursor(input: 1.4, output: 4.4, cacheRead: 0.26, cacheWrite: 1.4),
-        "glm-5.3-flash": .cursor(input: 0.15, output: 0.5, cacheRead: 0.029, cacheWrite: 0.15),
-        "kimi-k2.7-code": .cursor(input: 0.95, output: 4, cacheRead: 0.19, cacheWrite: 0.95),
-        "kimi-k3": .cursor(input: 3, output: 15, cacheRead: 0.3, cacheWrite: 3),
-        "muse-spark-1.3": .cursor(input: 1.25, output: 4.25, cacheRead: 0.15, cacheWrite: 1.25),
-        // Free in Cursor, unlike on OpenCode Go.
-        "muse-ember-1.1": .cursor(input: 0, output: 0, cacheRead: 0, cacheWrite: 0),
-        "muse-wonder": .cursor(input: 4, output: 20, cacheRead: 0.2, cacheWrite: 4),
-    ]
 }

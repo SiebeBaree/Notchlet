@@ -11,11 +11,11 @@ struct AgentWaitRulesTests {
 
     @Test func claudeStopIsFinishedAndPromptClears() {
         let stop = message("claude-code", "4242", "com.t3tools.t3code", json: """
-        {"session_id":"abc","cwd":"/tmp","hook_event_name":"Stop","stop_hook_active":false,"last_assistant_message":"Done"}
+        {"session_id":"abc","cwd":"/tmp","transcript_path":"/tmp/abc.jsonl","hook_event_name":"Stop","stop_hook_active":false,"last_assistant_message":"Done"}
         """)
         #expect(stop == AgentHookMessage(
-            provider: .claudeCode, sessionID: "abc", pid: 4242, bundleID: "com.t3tools.t3code",
-            effect: .wait(.finished)
+            provider: .claudeCode, sessionID: "abc", pid: 4242, bundleID: "com.t3tools.t3code", folder: "/tmp",
+            transcript: "/tmp/abc.jsonl", effect: .wait(.finished)
         ))
         let prompt = message(
             "claude-code",
@@ -38,8 +38,20 @@ struct AgentWaitRulesTests {
         #expect(effect("permission_prompt") == .wait(.needsInput))
         #expect(effect("elicitation_dialog") == .wait(.needsInput))
         #expect(effect("agent_needs_input") == .wait(.needsInput))
+        #expect(effect("quota_auto_resume_stale") == .wait(.needsInput))
+        #expect(effect("quota_auto_resume_fired") == .clear)
         #expect(effect("auth_success") == .ignore)
         #expect(effect("idle_prompt") == .ignore)
+    }
+
+    @Test func onlyALimitCountsAsStopped() {
+        func effect(_ error: String) -> AgentHookEffect? {
+            message("claude-code", json: """
+            {"session_id":"abc","cwd":"/tmp","hook_event_name":"StopFailure","error":"\(error)"}
+            """)?.effect
+        }
+        #expect(effect("rate_limit") == .wait(.stopped))
+        #expect(effect("server_error") == .ignore)
     }
 
     @Test func codexEvents() {
@@ -54,26 +66,12 @@ struct AgentWaitRulesTests {
         #expect(effect("PreToolUse") == .ignore)
     }
 
-    @Test func cursorStopOnlyWhenCompleted() {
-        let done = message("cursor", json: """
-        {"conversation_id":"c1","hook_event_name":"stop","status":"completed","loop_count":0,"cursor_version":"1.9"}
-        """)
-        #expect(done?.sessionID == "c1")
-        #expect(done?.effect == .wait(.finished))
-        let aborted = message("cursor", json: #"{"conversation_id":"c1","hook_event_name":"stop","status":"aborted"}"#)
-        #expect(aborted?.effect == .clear)
-        let prompt = message("cursor", json: #"{"conversation_id":"c1","hook_event_name":"beforeSubmitPrompt"}"#)
-        #expect(prompt?.effect == .clear)
-    }
-
-    @Test func cursorRunningClaudeHooksIsStillCursor() {
+    @Test func cursorRunningClaudesHooksIsIgnored() {
         // Cursor reads Claude Code's settings.json hooks and fires them
-        // with its own payload, so the script's tag would say claude-code.
-        let parsed = message("claude-code", json: """
-        {"conversation_id":"c9","hook_event_name":"stop","status":"completed","cursor_version":"1.9"}
-        """)
-        #expect(parsed?.provider == .cursor)
-        #expect(parsed?.sessionID == "c9")
+        // with its own payload, so the script's tag says claude-code.
+        #expect(message("claude-code", json: """
+        {"conversation_id":"c9","session_id":"c9","hook_event_name":"Stop","cursor_version":"1.9"}
+        """) == nil)
     }
 
     @Test func opencodeEvents() {
@@ -117,5 +115,8 @@ struct AgentWaitRulesTests {
         #expect(AgentWaitRules.clears(orphan, activated: "com.mitchellh.ghostty"))
         #expect(AgentWaitRules.clears(orphan, activated: "com.jetbrains.WebStorm"))
         #expect(!AgentWaitRules.clears(orphan, activated: "com.apple.Safari"))
+        // Looking at an agent that ran out of its limit gets it no further.
+        let stopped = AgentWait(provider: .codex, sessionID: "c", kind: .stopped, host: "com.t3tools.t3code")
+        #expect(!AgentWaitRules.clears(stopped, activated: "com.t3tools.t3code"))
     }
 }

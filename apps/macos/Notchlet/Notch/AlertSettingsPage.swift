@@ -1,7 +1,8 @@
 import SwiftUI
 
 /// One line per window the notch shows, with a chip per percentage. A lit
-/// chip is a rule; tapping it again removes it.
+/// chip is a rule; tapping it again removes it. Under them a switch per
+/// notification that needs no mark.
 struct AlertSettingsPage: View {
     let store: UsageStore
     let alerts: UsageAlerts
@@ -45,6 +46,24 @@ struct AlertSettingsPage: View {
                     }
                 }
             }
+            NotchRule()
+            ForEach(UsageAlertTopic.allCases, id: \.self) { topic in
+                ToggleRow(label: topic.settingLabel, isOn: Binding(
+                    get: { alerts.isOn(topic) },
+                    set: { alerts.setTopic(topic, on: $0) }
+                ))
+            }
+        }
+    }
+}
+
+private extension UsageAlertTopic {
+    var settingLabel: String {
+        switch self {
+        case .limitBack: "Tell me when a limit is back"
+        case .paying: "Tell me when I start paying extra"
+        case .unused: "Tell me when a lot will go unused"
+        case .savedReset: "Tell me when to use a saved reset"
         }
     }
 }

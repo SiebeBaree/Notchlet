@@ -13,6 +13,8 @@ final class UsageStore {
         case notAvailable(AuthProblem)
         case rateLimited
         case error
+        /// Failed too, and the provider's status page says why.
+        case down
 
         var analyticsName: String {
             switch self {
@@ -20,6 +22,7 @@ final class UsageStore {
             case .notAvailable: "not_available"
             case .rateLimited: "rate_limited"
             case .error: "error"
+            case .down: "down"
             }
         }
     }
@@ -41,6 +44,7 @@ final class UsageStore {
     /// same key. Unknown values fall back to 10.
     static let intervalDefaultsKey = "refreshIntervalMinutes"
     static let intervalChoicesMinutes = [3, 5, 10, 15, 30]
+    private static let mainViewDefaultsKey = "mainView"
 
     /// Poll interval while the panel is open, and the age past which opening
     /// it triggers an immediate refetch.
@@ -52,6 +56,13 @@ final class UsageStore {
     /// choice always wins. Disabled providers keep their entry but are
     /// neither polled nor shown.
     private var providerEnabled: [String: Bool]
+    /// Nil until someone changes which limits the main view shows.
+    var mainView: MainViewLayout? {
+        didSet {
+            defaults.set(mainView.flatMap { try? JSONEncoder().encode($0) }, forKey: Self.mainViewDefaultsKey)
+        }
+    }
+
     /// Whether the user has the notch open, not a notification holding it.
     private(set) var isPanelOpen = false
     /// Providers with a request in flight, for the refresh button.
@@ -64,7 +75,7 @@ final class UsageStore {
     var backgroundRefresh: (() async -> Void)?
     /// Every successful fetch with the snapshot it replaced; the alerts
     /// hang off this.
-    var snapshotObserver: ((_ providerID: String, _ previous: UsageSnapshot?, _ current: UsageSnapshot) -> Void)?
+    var snapshotObserver: ((any UsageProvider, _ previous: UsageSnapshot?, _ current: UsageSnapshot) -> Void)?
     var discoverProviders: (() async -> [any UsageProvider])?
     /// A provider found after launch needs its hooks.
     var providersDidChange: (() -> Void)?
@@ -72,6 +83,8 @@ final class UsageStore {
     init(providers: [any UsageProvider], defaults: UserDefaults = .standard) {
         self.defaults = defaults
         entries = providers.map { Self.entry(for: $0, defaults: defaults) }
+        mainView = defaults.data(forKey: Self.mainViewDefaultsKey)
+            .flatMap { try? JSONDecoder().decode(MainViewLayout.self, from: $0) }
         // Stored choices first, then installed CLIs fill the remaining slots
         // in registration order.
         var enabled: [String: Bool] = [:]
@@ -179,6 +192,11 @@ final class UsageStore {
         return on.contains(kind) || on.count < Self.maxActiveProviders
     }
 
+    /// The limit the numbers on hand blame for an agent that just stopped.
+    func stoppingWindow(of providerID: String) -> UsageWindow? {
+        entries.first { $0.id == providerID }?.snapshot?.stoppingWindow
+    }
+
     /// Ignores a request past the cap; the toggle is disabled then, so this
     /// only guards a race.
     func setEnabled(_ providerID: String, _ enabled: Bool) {
@@ -188,6 +206,11 @@ final class UsageStore {
         }
         providerEnabled[providerID] = enabled
         defaults.set(enabled, forKey: Self.enabledDefaultsKey(providerID))
+        // Someone who turns a provider on wants to see it, whatever they
+        // hid before.
+        if enabled, mainView?.providerIDs.remove(providerID) != nil {
+            mainView?.limits.removeAll { $0.providerID == providerID }
+        }
         if !enabled {
             cycle?.cancel()
             maintenance?.cancel()
@@ -212,12 +235,21 @@ final class UsageStore {
         }
     }
 
+    /// Something changed the numbers, such as a limit running out under an
+    /// agent. Nobody pressed a button, so the provider's floor holds.
+    func refreshSoon(_ providerID: String) {
+        guard isEnabled(providerID), let index = entries.firstIndex(where: { $0.id == providerID }) else { return }
+        entries[index].schedule.numbersChanged()
+        reschedule()
+    }
+
     /// The refresh button: every shown provider whose schedule allows it,
-    /// outside the loop so it never waits on the next wakeup.
+    /// outside the loop so the click never waits on the next wakeup.
     func refreshShownNow() {
         let now = Date.now
         let due = entries.filter { entry in
-            isEnabled(entry.id) && !fetchingIDs.contains(entry.id) && entry.schedule.allowsManualRefresh(now: now)
+            isEnabled(entry.id) && !fetchingIDs.contains(entry.id)
+                && entry.schedule.allowsManualRefresh(now: now)
         }.map(\.id)
         guard !due.isEmpty else { return }
         // Taken now, not when the task starts, so a second click in between
@@ -312,7 +344,10 @@ final class UsageStore {
     }
 
     private func nextDue(_ entry: Entry) -> Date {
-        entry.schedule.nextDue(interval: pollInterval, floor: entry.provider.minimumInterval)
+        entry.schedule.nextDue(
+            interval: pollInterval, floor: entry.provider.minimumInterval,
+            resets: entry.snapshot?.windows.compactMap(\.resetsAt) ?? []
+        )
     }
 
     private func timeUntilNextDue() -> TimeInterval? {
@@ -354,7 +389,9 @@ final class UsageStore {
                     } catch let error as URLError where error.code == .cancelled {
                         return (id, .cancelled)
                     } catch {
-                        return (id, .failed)
+                        let isDown = await provider.statusPage?.reportsOutage() ?? false
+                        // Sleep can come while the status page is read.
+                        return (id, Task.isCancelled ? .cancelled : .failed(isDown: isDown))
                     }
                 }
             }
@@ -371,7 +408,7 @@ final class UsageStore {
         case success(UsageSnapshot)
         case notAvailable(AuthProblem)
         case rateLimited(retryAfter: TimeInterval?)
-        case failed
+        case failed(isDown: Bool)
         /// Sleep or a disabled provider, not a provider fault.
         case cancelled
     }
@@ -380,10 +417,11 @@ final class UsageStore {
         fetchingIDs.remove(id)
         guard let index = entries.firstIndex(where: { $0.id == id }) else { return }
         switch outcome {
-        case let .success(snapshot):
-            let previous = entries[index].snapshot
+        case var .success(snapshot):
+            let previous = entries[index].snapshot.flatMap { snapshot.isOtherAccount(than: $0) ? nil : $0 }
+            snapshot.savedResets = snapshot.savedResets ?? previous?.savedResets
             entries[index].snapshot = snapshot
-            snapshotObserver?(entries[index].id, previous, snapshot)
+            snapshotObserver?(entries[index].provider, previous, snapshot)
             entries[index].schedule.recordSuccess()
             transition(at: index, to: .ok)
         case let .notAvailable(problem):
@@ -393,9 +431,9 @@ final class UsageStore {
         case let .rateLimited(retryAfter):
             entries[index].schedule.recordRateLimit(retryAfter: retryAfter)
             transition(at: index, to: .rateLimited)
-        case .failed:
+        case let .failed(isDown):
             entries[index].schedule.recordError()
-            transition(at: index, to: .error)
+            transition(at: index, to: isDown ? .down : .error)
         case .cancelled:
             // No state change and no backoff; the recorded attempt still
             // holds the 30s spacing.

@@ -85,6 +85,32 @@ struct HistoryIngestorTests {
         #expect(history.archive.coverageStart?.string == "2026-09-01")
     }
 
+    @Test func anArchiveFromBeforeProjectsReadsTheLogsOnceMore() async throws {
+        let store = temporaryStore()
+        defer { try? FileManager.default.removeItem(at: store.directory) }
+        try FileManager.default.createDirectory(at: store.directory, withIntermediateDirectories: true)
+        try Data("""
+        {"version":1,"providerID":"p","coverageStart":"2026-08-01","sealedThrough":"2026-09-01","rows":[
+          {"day":"2026-08-01","providerID":"p","model":"m","requests":9,
+           "tokens":{"input":0,"cacheRead":0,"cacheWrite5m":0,"cacheWrite1h":0,"output":90}},
+          {"day":"2026-09-01","providerID":"p","model":"m","requests":1,
+           "tokens":{"input":0,"cacheRead":0,"cacheWrite5m":0,"cacheWrite1h":0,"output":1}}]}
+        """.utf8).write(to: store.directory.appending(path: "p.json"))
+        let source = StubSource()
+        source.events = [event("2026-09-01T10:00:00Z"), event("2026-09-03T10:00:00Z")]
+        source.events[0].project = "web"
+        let ingestor = HistoryIngestor(archives: store, calendar: utc)
+
+        let history = try await ingestor.ingest("p", from: source, now: date("2026-09-03T15:00:00Z"))
+        _ = try await ingestor.ingest("p", from: source, now: date("2026-09-03T16:00:00Z"))
+
+        #expect(source.requestedSince == [nil, date("2026-09-02T00:00:00Z")])
+        #expect(history.archive.rows.map(\.project) == [nil, "web"])
+        #expect(history.archive.rows.map(\.tokens.output) == [90, 1])
+        #expect(history.archive.coverageStart?.string == "2026-08-01")
+        #expect(store.load("p") == history.archive)
+    }
+
     @Test func anEmptyFirstIngestStartsCoverageToday() async throws {
         let store = temporaryStore()
         defer { try? FileManager.default.removeItem(at: store.directory) }

@@ -5,7 +5,7 @@ import Testing
 struct ClaudeCodeHistorySourceTests {
     /// A real assistant line from Claude Code 2.1, content removed.
     private let assistantLine = """
-    {"parentUuid":"bc1c798c","isSidechain":false,"message":{"model":"claude-fable-5-1","id":"msg_011Ceg2LXENYe8zMTDKniJRY","type":"message","role":"assistant","content":[{"type":"text","text":"\\"usage\\":{ in the prose"}],"stop_reason":"tool_use","usage":{"input_tokens":2,"cache_creation_input_tokens":16256,"cache_read_input_tokens":11471,"output_tokens":749,"output_tokens_details":{"thinking_tokens":422},"service_tier":"standard","cache_creation":{"ephemeral_1h_input_tokens":16000,"ephemeral_5m_input_tokens":256},"speed":"standard"}},"requestId":"req_011Ceg2LWBNcmufMEtnnjGf3","type":"assistant","uuid":"54b7f928","timestamp":"2026-09-03T06:21:46.561Z","sessionId":"4b31e110","version":"2.1.259"}
+    {"parentUuid":"bc1c798c","isSidechain":false,"message":{"model":"claude-fable-5-1","id":"msg_011Ceg2LXENYe8zMTDKniJRY","type":"message","role":"assistant","content":[{"type":"text","text":"\\"usage\\":{ in the prose"}],"stop_reason":"tool_use","usage":{"input_tokens":2,"cache_creation_input_tokens":16256,"cache_read_input_tokens":11471,"output_tokens":749,"output_tokens_details":{"thinking_tokens":422},"service_tier":"standard","cache_creation":{"ephemeral_1h_input_tokens":16000,"ephemeral_5m_input_tokens":256},"speed":"standard"}},"requestId":"req_011Ceg2LWBNcmufMEtnnjGf3","type":"assistant","uuid":"54b7f928","timestamp":"2026-09-03T06:21:46.561Z","cwd":"/Users/me/dev/website","sessionId":"4b31e110","version":"2.1.259"}
     """
 
     private func parse(_ line: String) -> UsageEvent? {
@@ -26,6 +26,7 @@ struct ClaudeCodeHistorySourceTests {
             output: 749
         ))
         #expect(event.reportedCost == nil)
+        #expect(event.project == "website")
     }
 
     @Test(arguments: ["claude-opus-5-6", "claude-opus-5-6-20261221"])

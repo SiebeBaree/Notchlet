@@ -42,6 +42,8 @@ nonisolated struct UsageEvent: Hashable, Sendable {
     var tokens: TokenCount
     /// In dollars, as the CLI computed it. Wins over the price table.
     var reportedCost: Double?
+    /// `ProjectName` of the folder the agent ran in.
+    var project: String?
 }
 
 /// A Gregorian calendar day in the user's time zone, "2026-09-03". The only
@@ -139,8 +141,8 @@ extension DayKey: Codable {
     }
 }
 
-/// One provider's use of one model on one day: what the archive keeps and
-/// the pane sums.
+/// One provider's use of one model on one day in one project: what the
+/// archive keeps and the pane sums.
 nonisolated struct DailyUsage: Hashable, Codable, Sendable {
     var day: DayKey
     var providerID: String
@@ -148,9 +150,23 @@ nonisolated struct DailyUsage: Hashable, Codable, Sendable {
     var requests: Int
     var tokens: TokenCount
     var reportedCost: Double?
+    /// Never leaves this Mac: other Macs and the image get rows without it.
+    var project: String?
 }
 
 nonisolated enum UsageRollup {
+    private struct Key: Hashable {
+        let day: DayKey
+        let model: String?
+        let hasReportedCost: Bool
+
+        init(_ row: DailyUsage) {
+            day = row.day
+            model = row.model
+            hasReportedCost = row.reportedCost != nil
+        }
+    }
+
     /// Keeps the fullest recording of each id; events without one are kept
     /// as they are.
     static func deduplicated(_ events: [UsageEvent]) -> [UsageEvent] {
@@ -177,35 +193,64 @@ nonisolated enum UsageRollup {
     /// so a reported cost never stands in for tokens it did not cover.
     /// Sorted so the archive on disk stays stable.
     static func daily(_ events: [UsageEvent], providerID: String, calendar: Calendar) -> [DailyUsage] {
-        struct Key: Hashable {
-            let day: DayKey
-            let model: String?
-            let hasReportedCost: Bool
+        summed(events.map { event in
+            DailyUsage(
+                day: DayKey(event.timestamp, calendar: calendar), providerID: providerID, model: event.model,
+                requests: 1, tokens: event.tokens, reportedCost: event.reportedCost, project: event.project
+            )
+        })
+    }
+
+    /// One provider's rows with the projects taken out, for what is shared.
+    static func withoutProjects(_ rows: [DailyUsage]) -> [DailyUsage] {
+        summed(rows.map { row in
+            var row = row
+            row.project = nil
+            return row
+        })
+    }
+
+    /// Days sealed before projects were kept, split by project as far as
+    /// the logs still tell. A row the logs no longer add up to stays whole,
+    /// so no usage is ever lost to this.
+    static func addingProjects(to sealed: [DailyUsage], from read: [DailyUsage]) -> [DailyUsage] {
+        let split = Dictionary(grouping: read, by: Key.init)
+        return sorted(sealed.flatMap { row in
+            guard row.project == nil, let parts = split[Key(row)],
+                  parts.reduce(0, { $0 + $1.requests }) == row.requests,
+                  parts.reduce(.zero, { $0 + $1.tokens }) == row.tokens
+            else { return [row] }
+            return parts
+        })
+    }
+
+    static func sorted(_ rows: [DailyUsage]) -> [DailyUsage] {
+        rows.sorted {
+            ($0.day, $0.model ?? "", $0.reportedCost == nil ? 0 : 1, $0.project ?? "")
+                < ($1.day, $1.model ?? "", $1.reportedCost == nil ? 0 : 1, $1.project ?? "")
+        }
+    }
+
+    private static func summed(_ rows: [DailyUsage]) -> [DailyUsage] {
+        struct ProjectKey: Hashable {
+            let key: Key
+            let project: String?
         }
 
-        var rows: [Key: DailyUsage] = [:]
-        for event in events {
-            let key = Key(
-                day: DayKey(event.timestamp, calendar: calendar),
-                model: event.model,
-                hasReportedCost: event.reportedCost != nil
-            )
-            var row = rows[key] ?? DailyUsage(
-                day: key.day, providerID: providerID, model: key.model, requests: 0, tokens: .zero
-            )
-            row.requests += 1
-            row.tokens += event.tokens
-            if let cost = event.reportedCost {
-                row.reportedCost = (row.reportedCost ?? 0) + cost
+        var sums: [ProjectKey: DailyUsage] = [:]
+        for row in rows {
+            let key = ProjectKey(key: Key(row), project: row.project)
+            guard var sum = sums[key] else {
+                sums[key] = row
+                continue
             }
-            rows[key] = row
+            sum.requests += row.requests
+            sum.tokens += row.tokens
+            if let cost = row.reportedCost {
+                sum.reportedCost = (sum.reportedCost ?? 0) + cost
+            }
+            sums[key] = sum
         }
-        return rows.values.sorted {
-            ($0.day, $0.model ?? "", $0.reportedCost == nil ? 0 : 1) < (
-                $1.day,
-                $1.model ?? "",
-                $1.reportedCost == nil ? 0 : 1
-            )
-        }
+        return sorted(Array(sums.values))
     }
 }

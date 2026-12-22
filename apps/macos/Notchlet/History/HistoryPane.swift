@@ -1,20 +1,26 @@
 import SwiftUI
 
 /// How much was used rather than how much is left: scope chips, a tile per
-/// range, the activity or spend graph, then the models of the selected
-/// range and, with other Macs counted, each Mac's share of it.
+/// range, the activity or spend graph, then the models or projects of the
+/// selected range and, with other Macs counted, each Mac's share of it.
 struct HistoryPane: View {
     enum Graph: String {
         case activity
         case spend
     }
 
+    enum Table: String {
+        case models
+        case projects
+    }
+
     let history: UsageHistory
     @Binding var scope: UsageHistory.Scope
 
     @AppStorage("historyGraph") private var graph: Graph = .activity
+    @AppStorage("historyTable") private var table: Table = .models
     @State private var range: UsageHistory.Range = .month
-    @State private var showsAllModels = false
+    @State private var showsAllRows = false
     @State private var showsMacs = false
 
     var body: some View {
@@ -52,12 +58,27 @@ struct HistoryPane: View {
             NotchRule()
             graphSection(ledger: ledger, grid: grid, today: today, calendar: calendar, coverageStart: coverageStart)
             NotchRule()
-            ModelTable(
-                models: ledger.models(range.span(endingOn: today, calendar: calendar)),
-                showsProvider: scope == .all && providers.count > 1,
-                providers: providers,
-                showsAll: $showsAllModels
-            )
+            HStack(spacing: 10) {
+                HoverTextButton("Models", isActive: table == .models) { setTable(.models) }
+                HoverTextButton("Projects", isActive: table == .projects) { setTable(.projects) }
+            }
+            let shownProviders = scope == .all && providers.count > 1 ? providers : []
+            switch table {
+            case .models:
+                UsageTable(
+                    header: ("Model", "Input", "Output"),
+                    rows: ledger.models(span).map { UsageTable.Row($0, providers: shownProviders) },
+                    showsAll: $showsAllRows
+                )
+            case .projects:
+                UsageTable(
+                    header: ("Project", "Tokens", "Cost"),
+                    rows: history.thisMacLedger(scope).projects(span)
+                        .map { UsageTable.Row($0, providers: shownProviders) }
+                        + macs.filter { !$0.isThisMac }.map(UsageTable.Row.init),
+                    showsAll: $showsAllRows
+                )
+            }
             if showsMacs, !macs.isEmpty {
                 MacTable(macs: macs, total: selected)
             }
@@ -116,6 +137,13 @@ struct HistoryPane: View {
         Analytics.capture(.settingChanged(key: "history_graph", value: graph.rawValue))
     }
 
+    private func setTable(_ table: Table) {
+        guard table != self.table else { return }
+        self.table = table
+        showsAllRows = false
+        Analytics.capture(.settingChanged(key: "history_table", value: table.rawValue))
+    }
+
     /// The caveats, or what is standing in the way of any numbers at all.
     private func footer(unpricedModels: [String], providers: [any UsageProvider]) -> some View {
         let failed = providers.filter { history.failedProviderIDs.contains($0.id) }
@@ -138,7 +166,7 @@ struct HistoryPane: View {
     }
 }
 
-/// Cost over tokens for one range; the selected one feeds the model table.
+/// Cost over tokens for one range; the selected one feeds the table.
 private struct RangeTile: View {
     let range: UsageHistory.Range
     let summary: UsageLedger.Summary
@@ -190,41 +218,51 @@ private struct RangeTile: View {
     }
 }
 
-/// The first few models show; the rest unfold in place.
-private struct ModelTable: View {
-    let models: [UsageLedger.ModelUsage]
-    let showsProvider: Bool
-    let providers: [any UsageProvider]
+/// A name and two numbers a row. The first few show; the rest unfold in
+/// place, and scroll when there are too many for the notch.
+private struct UsageTable: View {
+    struct Row: Identifiable {
+        let id: String
+        let name: String
+        /// The providers it is about, when the table mixes several.
+        var detail = ""
+        let first: String
+        let second: String
+    }
+
+    let header: (name: String, first: String, second: String)
+    let rows: [Row]
     @Binding var showsAll: Bool
 
     private static let visible = 4
+    /// Half a row, so it is seen to go on.
+    private static let unfolded = 12.5
     private static let numberWidth: CGFloat = 60
+    private static let rowHeight: CGFloat = 14
+    private static let spacing: CGFloat = 3
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 3) {
-            row(
-                Text("Model").foregroundStyle(.white.opacity(0.45)),
-                Text("Input").foregroundStyle(.white.opacity(0.45)),
-                Text("Output").foregroundStyle(.white.opacity(0.45))
-            )
-            .font(.system(size: 10))
-            ForEach(showsAll ? models : Array(models.prefix(Self.visible))) { model in
-                row(
-                    name(of: model),
-                    Text(HistoryCopy.tokens(model.tokens.promptTokens)).foregroundStyle(.white.opacity(0.85)),
-                    Text(HistoryCopy.tokens(model.tokens.output)).foregroundStyle(.white.opacity(0.85))
-                )
-                .font(.system(size: 11))
+        VStack(alignment: .leading, spacing: Self.spacing) {
+            row(Text(header.name), header.first, header.second)
+                .font(.system(size: 10))
+                .foregroundStyle(.white.opacity(0.45))
+            if showsAll, Double(rows.count) > Self.unfolded {
+                ScrollView {
+                    list(rows)
+                }
+                .frame(height: Self.unfolded * (Self.rowHeight + Self.spacing))
+            } else {
+                list(showsAll ? rows : Array(rows.prefix(Self.visible)))
             }
-            if models.count > Self.visible {
-                HoverTextButton(showsAll ? "Fewer" : "\(models.count - Self.visible) more") {
+            if rows.count > Self.visible {
+                HoverTextButton(showsAll ? "Fewer" : "\(rows.count - Self.visible) more") {
                     withAnimation(.spring(duration: 0.25, bounce: 0.1)) {
                         showsAll.toggle()
                     }
                 }
                 .font(.system(size: 10))
             }
-            if models.isEmpty {
+            if rows.isEmpty {
                 Text("No usage")
                     .font(.system(size: 11))
                     .foregroundStyle(.white.opacity(0.4))
@@ -233,25 +271,65 @@ private struct ModelTable: View {
         .monospacedDigit()
     }
 
-    private func name(of model: UsageLedger.ModelUsage) -> Text {
-        var text = Text(model.model ?? "unknown model").foregroundStyle(.white)
-        if showsProvider, let provider = providers.first(where: { $0.id == model.providerID }) {
-            text = text + Text("  \(provider.name)").foregroundStyle(.white.opacity(0.4)).font(.system(size: 10))
+    private func list(_ rows: [Row]) -> some View {
+        VStack(spacing: Self.spacing) {
+            ForEach(rows) { item in
+                row(name(of: item), item.first, item.second)
+                    .font(.system(size: 11))
+                    .foregroundStyle(.white.opacity(0.85))
+                    .frame(height: Self.rowHeight)
+            }
         }
-        return text
     }
 
-    private func row(_ name: Text, _ input: Text, _ output: Text) -> some View {
+    private func name(of row: Row) -> Text {
+        let name = Text(row.name).foregroundStyle(.white)
+        guard !row.detail.isEmpty else { return name }
+        return name + Text("  \(row.detail)").foregroundStyle(.white.opacity(0.4)).font(.system(size: 10))
+    }
+
+    private func row(_ name: Text, _ first: String, _ second: String) -> some View {
         HStack(spacing: 8) {
             name
                 .lineLimit(1)
                 .truncationMode(.middle)
                 .frame(maxWidth: .infinity, alignment: .leading)
-            input
+            Text(first)
                 .frame(width: Self.numberWidth, alignment: .trailing)
-            output
+            Text(second)
                 .frame(width: Self.numberWidth, alignment: .trailing)
         }
+    }
+}
+
+private extension UsageTable.Row {
+    init(_ model: UsageLedger.ModelUsage, providers: [any UsageProvider]) {
+        self.init(
+            id: model.id, name: model.model ?? "unknown model",
+            detail: providers.first { $0.id == model.providerID }?.name ?? "",
+            first: HistoryCopy.tokens(model.tokens.promptTokens), second: HistoryCopy.tokens(model.tokens.output)
+        )
+    }
+
+    init(_ project: UsageLedger.ProjectUsage, providers: [any UsageProvider]) {
+        self.init(
+            id: project.id, name: project.project ?? "No project",
+            detail: providers.filter { project.providerIDs.contains($0.id) }.map(\.name).joined(separator: ", "),
+            first: HistoryCopy.tokens(project.tokens), second: Self.cost(project.cost)
+        )
+    }
+
+    /// Projects are never shared between Macs, so another one is a single
+    /// row.
+    init(_ mac: UsageHistory.MacUsage) {
+        self.init(
+            id: "mac/\(mac.id)", name: mac.name,
+            first: HistoryCopy.tokens(mac.summary.tokens), second: Self.cost(mac.summary.cost)
+        )
+    }
+
+    private static func cost(_ cost: Double?) -> String {
+        cost.map(HistoryCopy.cost) ?? "unpriced"
     }
 }
 

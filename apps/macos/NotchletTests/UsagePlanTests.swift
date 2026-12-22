@@ -28,13 +28,4 @@ struct UsagePlanTests {
         #expect(UsagePlan.chatGPT(planType: "team")?.monthlyPrice == nil)
         #expect(CodexUsageProvider().plan(from: Data("{}".utf8)) == nil)
     }
-
-    @Test func cursorPlanComesFromTheResponse() {
-        let data = Data(#"{"membershipType": "pro", "individualUsage": {}}"#.utf8)
-        #expect(CursorUsageProvider().plan(from: data) == UsagePlan(name: "Cursor Pro", monthlyPrice: 20))
-        #expect(UsagePlan.cursor(membershipType: "pro_plus")?.monthlyPrice == 60)
-        #expect(UsagePlan.cursor(membershipType: "ultra")?.monthlyPrice == 200)
-        #expect(UsagePlan.cursor(membershipType: "enterprise")?.monthlyPrice == nil)
-        #expect(UsagePlan.cursor(membershipType: nil) == nil)
-    }
 }

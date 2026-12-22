@@ -11,11 +11,13 @@ final class ShareWindowController: NSWindowController {
 
     private let history: UsageHistory
     private let store: UsageStore
+    private let placement: NotchPlacement
     private var model: ShareModel?
 
-    init(history: UsageHistory, store: UsageStore) {
+    init(history: UsageHistory, store: UsageStore, placement: NotchPlacement) {
         self.history = history
         self.store = store
+        self.placement = placement
         super.init(window: nil)
     }
 
@@ -61,8 +63,7 @@ final class ShareWindowController: NSWindowController {
 
     /// On the notch's screen rather than wherever the cursor is.
     private func center(_ window: NSWindow) {
-        guard let screen = NSScreen.screens.first(where: { $0.safeAreaInsets.top > 0 }) ?? NSScreen.main
-        else { return }
+        guard let screen = placement.updateScreen() else { return }
         let frame = screen.visibleFrame
         let size = window.frame.size
         window.setFrameOrigin(CGPoint(

@@ -12,6 +12,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let waits: AgentWaits
         let updater: UpdateController
         let shareController: ShareWindowController
+        let shortcut: OpenShortcut
         let notchController: NotchWindowController
     }
 
@@ -29,6 +30,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         services.store.reschedule()
         services.waits.start()
         services.notchController.showWindow(nil)
+        services.shortcut.start()
         NSWorkspace.shared.notificationCenter.addObserver(
             self,
             selector: #selector(didWake),
@@ -50,6 +52,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         connectivity.start(queue: DispatchQueue(label: "be.baree.Notchlet.connectivity", qos: .utility))
         LoginItem.seedIfNeeded()
+        Task { await PastedSecrets.removeRetired() }
         Analytics.bootstrap()
         Analytics.beatIfNewDay()
         #if DEBUG
@@ -67,7 +70,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let store = UsageStore(providers: [
             claude[0],
             codex[0],
-            CursorUsageProvider(),
             OpenCodeUsageProvider(),
             AntigravityUsageProvider(),
         ])
@@ -85,9 +87,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let waits = AgentWaits(
             installedProviderIDs: { store.entries.filter(\.provider.isInstalled).map(\.id) },
             claudeConfigDirs: { ClaudeCodeAccounts.configFolders() },
-            codexHomes: { CodexAccounts.homes() }
+            codexHomes: { CodexAccounts.homes() },
+            claudeAccountID: { transcript in
+                let accounts = store.entries.compactMap { ($0.provider as? ClaudeCodeUsageProvider)?.claudeAccount }
+                return ClaudeCodeAccounts.account(ofTranscript: transcript, among: accounts)?.providerID
+            }
         )
         store.providersDidChange = { [weak waits] in waits?.installHooks() }
+        waits.limitRanOut = { [weak store] in store?.refreshSoon($0) }
         updater.installBecameReady = { [weak store] in store?.reschedule() }
         store.nextBackgroundRefresh = { [weak history, weak scanner] in
             [history?.nextRefreshAt, scanner?.nextRefreshAt, updater.nextInstallAt].compactMap(\.self).min()
@@ -100,19 +107,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             Analytics.beatIfNewDay()
         }
         let alerts = UsageAlerts()
-        store.snapshotObserver = { [alerts] providerID, previous, current in
-            alerts.snapshotDidChange(providerID: providerID, previous: previous, current: current)
+        store.snapshotObserver = { [alerts, waits] provider, previous, current in
+            alerts.snapshotDidChange(
+                providerID: provider.id, previous: previous, current: current,
+                freed: waits.snapshotDidChange(providerID: provider.id, current: current)
+            )
         }
-        let shareController = ShareWindowController(history: history, store: store)
+        let placement = NotchPlacement()
+        let shareController = ShareWindowController(history: history, store: store, placement: placement)
+        let shortcut = OpenShortcut()
         let notchController = NotchWindowController(
-            store: store, history: history, updater: updater, scanner: scanner, alerts: alerts, waits: waits
+            store: store, history: history, updater: updater, scanner: scanner, alerts: alerts, waits: waits,
+            placement: placement, shortcut: shortcut
         ) { scope in
             Analytics.capture(.shareOpened(scope: scope.rawValue))
             shareController.show(scope: scope)
         }
         return Services(
             store: store, history: history, scanner: scanner, alerts: alerts, waits: waits,
-            updater: updater, shareController: shareController, notchController: notchController
+            updater: updater, shareController: shareController, shortcut: shortcut, notchController: notchController
         )
     }
 

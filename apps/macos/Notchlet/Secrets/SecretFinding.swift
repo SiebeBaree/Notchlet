@@ -14,7 +14,8 @@ nonisolated struct SecretMatch: Equatable, Sendable {
 }
 
 /// One distinct secret, however many chats it turned up in. Stored and
-/// shown is the preview, never the secret and never the chat around it.
+/// shown is the preview and a file in git that has it too, never the secret
+/// and never the chat around it.
 nonisolated struct SecretFinding: Codable, Identifiable, Equatable, Sendable {
     enum Status: String, Codable, Sendable {
         case pending
@@ -38,6 +39,8 @@ nonisolated struct SecretFinding: Codable, Identifiable, Equatable, Sendable {
     var locations: [Location]
     let firstSeenAt: Date
     var status: Status
+    /// Nil until looked for.
+    var git: SecretGitCheck.Result?
 
     /// Enough to place a finding, not a log of every paste.
     static let maxLocations = 20

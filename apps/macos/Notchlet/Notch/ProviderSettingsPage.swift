@@ -75,6 +75,9 @@ struct ProviderSettingsPage: View {
                     }
                     detailRow("Folder", account.displayPath)
                 }
+                if let resets = entry.snapshot?.savedResets.flatMap({ UsageAlertCopy.savedResets($0) }) {
+                    detailRow("Resets", resets)
+                }
                 if entry.state == .notAvailable(.keychainAccess) {
                     HoverTextButton("Retry Keychain access") {
                         store.refreshNow(providerID)

@@ -31,10 +31,11 @@ enum AnalyticsEvent {
     case secretHelpOpened(provider: String, rule: String)
     /// Thresholds only, never the usage number that crossed them.
     case usageAlertRuleChanged(provider: String, window: String, percent: Int, enabled: Bool)
-    case usageAlertFired(provider: String, window: String, percent: Int)
+    /// Which notification, without what it said.
+    case usageAlertFired(provider: String, window: String, kind: UsageAlertNotice.Kind)
     /// Never the session, the directory or the app it runs in.
     case agentWaitShown(provider: String, kind: String)
-    /// "hover", "focus" or "prompt".
+    /// "hover", "click", "focus" or "prompt".
     case agentWaitCleared(by: String)
 
     var name: String {
@@ -119,8 +120,10 @@ enum AnalyticsEvent {
             ["provider": provider, "rule": rule]
         case let .usageAlertRuleChanged(provider, window, percent, enabled):
             ["provider": provider, "window": window, "percent": percent, "enabled": enabled]
-        case let .usageAlertFired(provider, window, percent):
-            ["provider": provider, "window": window, "percent": percent]
+        case let .usageAlertFired(provider, window, .mark(percent)):
+            ["provider": provider, "window": window, "kind": "mark", "percent": percent]
+        case let .usageAlertFired(provider, window, kind):
+            ["provider": provider, "window": window, "kind": kind.name]
         case let .agentWaitShown(provider, kind):
             ["provider": provider, "kind": kind]
         case let .agentWaitCleared(by):

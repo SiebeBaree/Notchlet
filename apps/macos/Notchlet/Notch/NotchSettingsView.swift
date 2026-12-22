@@ -18,6 +18,9 @@ struct NotchSettingsView: View {
     let scanner: SecretScanner
     let alerts: UsageAlerts
     let waits: AgentWaits
+    let placement: NotchPlacement
+    let shortcut: OpenShortcut
+    let editMainView: () -> Void
 
     /// The keys Analytics, SecretScanner and UsageStore read.
     @AppStorage("analyticsOptOut") private var analyticsOptOut = false
@@ -38,7 +41,10 @@ struct NotchSettingsView: View {
         updater: UpdateController,
         scanner: SecretScanner,
         alerts: UsageAlerts,
-        waits: AgentWaits
+        waits: AgentWaits,
+        placement: NotchPlacement,
+        shortcut: OpenShortcut,
+        editMainView: @escaping () -> Void
     ) {
         self.store = store
         self.history = history
@@ -46,6 +52,9 @@ struct NotchSettingsView: View {
         self.scanner = scanner
         self.alerts = alerts
         self.waits = waits
+        self.placement = placement
+        self.shortcut = shortcut
+        self.editMainView = editMainView
         _autoChecksForUpdates = State(initialValue: updater.automaticallyChecksForUpdates)
     }
 
@@ -120,9 +129,10 @@ struct NotchSettingsView: View {
     private var mainPage: some View {
         VStack(alignment: .leading, spacing: 10) {
             linkRow("Providers") { show(.providers) }
+            linkRow("Main view", action: editMainView)
             linkRow("Alerts") { show(.alerts) }
-            toggleRow(
-                "Start at login",
+            ToggleRow(
+                label: "Start at login",
                 isOn: Binding(
                     get: { startsAtLogin },
                     set: { enabled in
@@ -134,15 +144,15 @@ struct NotchSettingsView: View {
             // System Settings owns this too, so re-read rather than trust
             // what the switch was last set to.
             .onAppear { startsAtLogin = LoginItem.isEnabled }
-            toggleRow(
-                "Share anonymous usage stats",
+            ToggleRow(
+                label: "Share anonymous usage stats",
                 isOn: Binding(
                     get: { !analyticsOptOut },
                     set: { Analytics.setEnabled($0) }
                 )
             )
-            toggleRow(
-                "Automatically check for updates",
+            ToggleRow(
+                label: "Automatically check for updates",
                 isOn: Binding(
                     get: { autoChecksForUpdates },
                     set: { enabled in
@@ -152,8 +162,8 @@ struct NotchSettingsView: View {
                     }
                 )
             )
-            toggleRow(
-                "Scan chats for leaked secrets",
+            ToggleRow(
+                label: "Scan chats for leaked secrets",
                 tip: scanner.isAvailable ? Self
                     .secretScanTip(providerNames: scannedProviderNames) : "Needs Apple silicon",
                 isOn: Binding(
@@ -168,8 +178,8 @@ struct NotchSettingsView: View {
             // A tip drops over the rows below it, so each row with one
             // sits above the next.
             .zIndex(2)
-            toggleRow(
-                "Show when an agent needs you",
+            ToggleRow(
+                label: "Show when an agent needs you",
                 tip: Self.agentWaitTip,
                 isOn: Binding(
                     get: { waits.isEnabled },
@@ -177,15 +187,15 @@ struct NotchSettingsView: View {
                 )
             )
             .zIndex(1)
-            toggleRow(
-                "Show time marker on gauges",
+            ToggleRow(
+                label: "Show time marker on gauges",
                 tip: "Marks how much of your limit would be left with even usage until reset. "
                     + "Halfway through a 5-hour limit, the marker sits at 50%, at the bottom of the gauge.",
                 isOn: $showGaugeTimeMarker
             )
             .zIndex(0.5)
-            toggleRow(
-                "Count my other Macs",
+            ToggleRow(
+                label: "Count my other Macs",
                 tip: history.macProblem.map(HistoryCopy.macProblem) ?? Self.otherMacsTip,
                 isOn: Binding(
                     get: { countsOtherMacs },
@@ -193,28 +203,33 @@ struct NotchSettingsView: View {
                 )
             )
             .zIndex(0.25)
-            HStack {
-                Text("Refresh every")
-                    .font(.system(size: 11.5))
-                    .foregroundStyle(.white.opacity(0.85))
-                Spacer()
-                // Segmented, not a menu: a popup menu is its own window, and
-                // the notch reads the cursor moving into it as leaving the
-                // panel, which collapses it and drops the settings pane.
-                Picker("Refresh every", selection: $refreshMinutes) {
-                    ForEach(UsageStore.intervalChoicesMinutes, id: \.self) { minutes in
-                        Text("\(minutes)m").tag(minutes)
+            ToggleRow(
+                label: "Hide in full screen",
+                isOn: Binding(
+                    get: { placement.hidesInFullScreen },
+                    set: { placement.setHidesInFullScreen($0) }
+                )
+            )
+            if placement.displays.count > 1 {
+                SegmentedRow(label: "Show on", selection: Binding(
+                    get: { placement.current?.id ?? "" },
+                    set: { placement.show(on: $0) }
+                )) {
+                    ForEach(placement.displays) { display in
+                        Text(display.name).tag(display.id)
                     }
                 }
-                .labelsHidden()
-                .pickerStyle(.segmented)
-                .controlSize(.small)
-                .fixedSize()
-                .onChange(of: refreshMinutes) { _, minutes in
-                    store.reschedule()
-                    Analytics.capture(.settingChanged(key: "refresh_interval_minutes", value: String(minutes)))
+            }
+            SegmentedRow(label: "Refresh every", selection: $refreshMinutes) {
+                ForEach(UsageStore.intervalChoicesMinutes, id: \.self) { minutes in
+                    Text("\(minutes)m").tag(minutes)
                 }
             }
+            .onChange(of: refreshMinutes) { _, minutes in
+                store.reschedule()
+                Analytics.capture(.settingChanged(key: "refresh_interval_minutes", value: String(minutes)))
+            }
+            ShortcutRow(shortcut: shortcut)
 
             #if DEBUG
                 HStack(spacing: 10) {
@@ -222,8 +237,10 @@ struct NotchSettingsView: View {
                         .font(.system(size: 11.5))
                         .foregroundStyle(.white.opacity(0.85))
                     Spacer()
-                    ForEach(DebugTrigger.allCases, id: \.self) { trigger in
-                        HoverTextButton(trigger.title) { fire(trigger) }
+                    LazyVGrid(columns: Array(repeating: GridItem(alignment: .leading), count: 3), spacing: 4) {
+                        ForEach(DebugTrigger.allCases, id: \.self) { trigger in
+                            HoverTextButton(trigger.title) { fire(trigger) }
+                        }
                     }
                 }
             #endif
@@ -285,9 +302,9 @@ struct NotchSettingsView: View {
     static let otherMacsTip = "Turn it on on each Mac. Each writes its daily totals to iCloud Drive and the "
         + "historic view adds them up. Prompts and file names never leave the Mac."
 
-    static let agentWaitTip = "Draws a line around the notch while an agent waits on you. Blue means it finished "
-        + "its turn, amber means it is asking for permission or an answer. Hovering, switching back to its terminal "
-        + "or sending the next prompt clears it."
+    static let agentWaitTip = "Draws a line around the notch while an agent waits on you. Blue means it is done, "
+        + "amber means it is asking something and red means a limit ran out. Hover to see which agent it is and "
+        + "click to go there."
 
     #if DEBUG
         /// Three seconds is time to move the mouse out: a notification
@@ -316,66 +333,58 @@ struct NotchSettingsView: View {
         .contentShape(.rect)
         .onTapGesture(perform: action)
     }
-
-    private func toggleRow(_ label: String, tip: String? = nil, isOn: Binding<Bool>) -> some View {
-        ToggleRow(label: label, tip: tip, isOn: isOn)
-    }
 }
 
-/// A switch with its label and, when there is more to say, an info icon
-/// whose explanation drops in under the row while hovered. Drawn inside
-/// the notch rather than as a system tooltip, which is its own window and
-/// slow to appear. The tip is always in the tree and only fades: inserting
-/// a view rebuilds the hover tracking under the cursor, which ended the
-/// hover the moment it began.
-private struct ToggleRow: View {
+/// Segmented, not a menu: a popup menu is its own window, and the notch
+/// reads the cursor moving into it as leaving the panel, which collapses it
+/// and drops the settings pane.
+private struct SegmentedRow<Value: Hashable, Options: View>: View {
     let label: String
-    let tip: String?
-    let isOn: Binding<Bool>
-
-    @State private var showsTip = false
-    @State private var rowHeight: CGFloat = 0
+    @Binding var selection: Value
+    @ViewBuilder let options: Options
 
     var body: some View {
-        HStack(spacing: 5) {
+        HStack {
             Text(label)
                 .font(.system(size: 11.5))
                 .foregroundStyle(.white.opacity(0.85))
-            if tip != nil {
-                Image(systemName: "info.circle")
-                    .font(.system(size: 10, weight: .medium))
-                    .foregroundStyle(.white.opacity(showsTip ? 0.85 : 0.4))
-                    .frame(width: 14, height: 14)
-                    .contentShape(.rect)
-                    .onHover { showsTip = $0 }
-            }
             Spacer()
-            Toggle(label, isOn: isOn)
+            Picker(label, selection: $selection) { options }
                 .labelsHidden()
-                .toggleStyle(.switch)
-                .controlSize(.mini)
+                .pickerStyle(.segmented)
+                .controlSize(.small)
+                .fixedSize()
         }
-        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { rowHeight = $0 }
-        .overlay(alignment: .topLeading) {
-            if let tip {
-                Text(tip)
-                    .font(.system(size: 10.5))
-                    .foregroundStyle(.white.opacity(0.85))
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 7)
-                    .frame(width: 300, alignment: .leading)
-                    .background(Color(white: 0.16), in: .rect(cornerRadius: 6))
-                    .overlay(RoundedRectangle(cornerRadius: 6).stroke(.white.opacity(0.14)))
-                    .opacity(showsTip ? 1 : 0)
-                    .animation(.easeOut(duration: 0.12), value: showsTip)
-                    .allowsHitTesting(false)
-                    // An offset rather than an alignment guide: the guide
-                    // held for the first row and not the second, which hung
-                    // its tip upward over the rows above.
-                    .offset(y: rowHeight + 6)
+    }
+}
+
+private struct ShortcutRow: View {
+    let shortcut: OpenShortcut
+
+    @State private var isHovering = false
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Text("Open with a shortcut")
+                .font(.system(size: 11.5))
+                .foregroundStyle(.white.opacity(0.85))
+            Spacer()
+            if shortcut.shortcut != nil, !shortcut.isRecording {
+                HoverTextButton("Remove") { shortcut.set(nil) }
             }
+            Button(action: shortcut.record) {
+                Text(shortcut.isRecording ? "Press the keys" : shortcut.shortcut?.label ?? "Record")
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(.white.opacity(shortcut.isRecording ? 0.55 : 0.85))
+                    .padding(.horizontal, 9)
+                    .padding(.vertical, 3)
+                    .background(.white.opacity(isHovering ? 0.2 : 0.12), in: .rect(cornerRadius: 5))
+                    .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .onHover { isHovering = $0 }
         }
+        .onDisappear(perform: shortcut.stopRecording)
     }
 }
 

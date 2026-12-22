@@ -4,8 +4,16 @@
 <dict>
 	<!-- Partial Info.plist, merged into the generated one at build time.
 	     Holds the Sparkle keys, which have no INFOPLIST_KEY_ build setting
-	     equivalents, and the PostHog key, which is substituted from
-	     Config/Base.xcconfig so it never lives in source. -->
+	     equivalents, what macOS shows when someone asks to look for a key
+	     in the git of a project in one of these folders, and the PostHog
+	     key, which is substituted from Config/Base.xcconfig so it never
+	     lives in source. -->
+	<key>NSDesktopFolderUsageDescription</key>
+	<string>To check if a leaked key is also in git.</string>
+	<key>NSDocumentsFolderUsageDescription</key>
+	<string>To check if a leaked key is also in git.</string>
+	<key>NSDownloadsFolderUsageDescription</key>
+	<string>To check if a leaked key is also in git.</string>
 	<key>POSTHOG_API_KEY</key>
 	<string>$(POSTHOG_API_KEY)</string>
 	<key>SUFeedURL</key>

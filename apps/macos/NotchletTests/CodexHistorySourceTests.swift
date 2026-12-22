@@ -48,6 +48,7 @@ struct CodexHistorySourceTests {
         #expect(events[1].tokens == TokenCount(input: 34553 - 20224, cacheRead: 20224, output: 715))
         #expect(events[1].timestamp == ISO8601DateFormatter().date(from: "2026-08-06T05:32:26Z"))
         #expect(events.allSatisfy { $0.id == nil })
+        #expect(events.allSatisfy { $0.project == "project" })
     }
 
     @Test(arguments: [("priority", "gpt-5.6-luna-fast"), ("ultrafast", "gpt-5.6-luna-ultrafast"),
@@ -86,6 +87,14 @@ struct CodexHistorySourceTests {
         #expect(events.count == 2)
         #expect(events[0].tokens == TokenCount(input: 20677 - 9984, cacheRead: 9984, output: 974))
         #expect(events[1].tokens == TokenCount(input: 34553 - 20224, cacheRead: 20224, output: 715))
+    }
+
+    @Test func aTurnInAnotherFolderCountsForThatProject() {
+        let moved = Self.turnContext.replacingOccurrences(of: "/Users/me/project", with: "/Users/me/other")
+        let events = events([
+            Self.sessionMeta, Self.taskStarted, Self.turnContext, Self.firstCall, moved, Self.secondCall,
+        ])
+        #expect(events.map(\.project) == ["project", "other"])
     }
 
     @Test func aCallBeforeAnyTurnContextHasNoModel() {

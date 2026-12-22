@@ -17,9 +17,10 @@ swiftformat .                                                    # CI lints with
 
 ## Rules
 
-- Never consume usage to measure it. Never talk to anything except a CLI's own local state and its own usage endpoint. The scanner never validates a key.
+- Never consume usage to measure it. Never talk to anything except a CLI's own local state, its own usage endpoint and, after a refresh failed, its provider's public status page. The scanner never validates a key.
 - Keychain reads and writes go through `/usr/bin/security`, never the Security framework.
 - Nothing polls on its own timer when an existing refresh can carry it.
+- Never open or list files in Documents, Desktop, Downloads, iCloud Drive or another volume unless someone clicked for it: macOS asks for permission there (`Repository.isProtected`).
 - Pure logic (geometry, parsing, timing, pricing) stays out of AppKit types so it has tests. UI plumbing mostly does not need tests.
 - Every feature folder under `Notchlet/` owns its logic and its view. A new provider is one file plus a logo imageset, a line in `AppDelegate` and a parsing test over a real response.
 - The Xcode project uses file-system-synced groups: a new file under `Notchlet/` or `NotchletTests/` is in the target. Never hand-edit the pbxproj for source files.

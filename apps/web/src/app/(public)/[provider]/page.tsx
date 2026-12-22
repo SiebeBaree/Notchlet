@@ -10,7 +10,7 @@ export async function generateMetadata(props: PageProps<"/[provider]">): Promise
     return provider ? { title: provider.title, description: provider.description } : {};
 }
 
-// One page per agent Notchlet tracks: /claude-code, /codex, /cursor and /opencode. Anything else is a 404.
+// One page per agent Notchlet tracks: /claude-code, /codex and /opencode. Anything else is a 404.
 export default async function ProviderRoute(props: PageProps<"/[provider]">) {
     const provider = providerFor((await props.params).provider);
     if (!provider) notFound();

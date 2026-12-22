@@ -48,6 +48,36 @@ struct CodexUsageProviderTests {
         #expect(windows.map(\.usedFraction) == [0.4, 0.65])
     }
 
+    @Test func readsTheResetCountAndTheCredits() {
+        let data = Data("""
+        { "plan_type": "plus", "credits": { "has_credits": true, "unlimited": false, "balance": "2473.17" },
+          "rate_limit_reset_credits": { "available_count": 2 } }
+        """.utf8)
+        let provider = CodexUsageProvider()
+        #expect(provider.savedResets(from: data)?.count == 2)
+        #expect(provider.extraUsage(from: data) == ExtraUsage(isOn: true, creditsLeft: 2473.17))
+        #expect(provider.savedResets(from: Data("{}".utf8)) == nil)
+        #expect(provider.extraUsage(from: Data("{}".utf8)) == nil)
+    }
+
+    @Test func theDatesOfSavedResetsSurviveACodexThatDoesNotAnswer() {
+        let now = Date(timeIntervalSince1970: 1_790_000_000)
+        let counted = [SavedReset(windowIDs: CodexUsageProvider.resetWindowIDs)]
+        let listed = [SavedReset(windowIDs: CodexUsageProvider.resetWindowIDs, expiresAt: now.addingTimeInterval(9e5))]
+        typealias Details = CodexUsageProvider.ResetDetails
+
+        let known = Details.after(reading: listed, counted: counted, known: nil, now: now)
+        #expect(known == Details(resets: listed, nextReadAt: now.addingTimeInterval(24 * 3600)))
+        #expect(known.isCurrent(for: counted, now: now))
+        #expect(!known.isCurrent(for: counted + counted, now: now))
+
+        let failed = Details.after(reading: nil, counted: counted, known: known, now: now)
+        #expect(failed == Details(resets: listed, nextReadAt: now.addingTimeInterval(3600)))
+        #expect(Details.after(reading: nil, counted: counted, known: nil, now: now).resets == counted)
+        // One was used since, so which dates are left is unknown.
+        #expect(Details.after(reading: listed, counted: [], known: known, now: now).resets.isEmpty)
+    }
+
     @Test func missingRateLimitGivesNoWindows() throws {
         #expect(try CodexUsageProvider().parseWindows(from: Data("{}".utf8)).isEmpty)
     }
@@ -80,7 +110,7 @@ struct CredentialSupportTests {
 
     @Test func keychainNamesThatWouldBreakTheQuotingAreRefused() {
         #expect(CredentialSupport.isPlainKeychainName("Claude Code-credentials"))
-        #expect(CredentialSupport.isPlainKeychainName("cursor.token"))
+        #expect(CredentialSupport.isPlainKeychainName("opencode.token"))
         #expect(!CredentialSupport.isPlainKeychainName(""))
         #expect(!CredentialSupport.isPlainKeychainName("a\"b"))
         #expect(!CredentialSupport.isPlainKeychainName("a\\b"))

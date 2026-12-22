@@ -1,6 +1,32 @@
 # Changelog
 
-## Unreleased
+## 1.0.0
+
+- Choose which limits the main view shows. Open Main view in settings, click a
+  limit to add or remove it and drag to put them in order. Up to eight fit, so
+  Claude's weekly limit can sit next to its Fable limit and Codex's weekly.
+- See which agents wait on you and go to them. They are listed above the
+  gauges with their project and how long they have been waiting, and a click
+  opens the terminal or editor each one runs in.
+- Know when a limit stopped Claude Code. The line around the notch turns red,
+  the list says when the limit is back and a notification says when the agent
+  can go on. It also says so when a limit resets early.
+- Hear when to use a saved limit reset. Notchlet tells you once you are almost
+  out with a long wait ahead, and on the reset's last day. It never uses one.
+- Hear when your plan ran out and you are now paying, and when a good part of
+  a weekly limit will go unused. Each kind has its own switch under Alerts.
+- See your cost by project. Models and Projects switch the table in the
+  historic view. The first launch reads your logs once more to fill in the
+  days they still cover.
+- See when a provider is down. After a failed refresh Notchlet checks the
+  provider's own status page and links to it, so you know it is not your Mac.
+- Remove Cursor. Its gauges, history and settings are gone, and the first
+  launch takes Notchlet's hook out of Cursor and its pasted token out of the
+  keychain.
+- Check if a leaked key is also in git. The secret scanner names the file in
+  your latest commit that holds the same key.
+- Open the notch with a keyboard shortcut. You record it in settings.
+- Pick the display the notch shows on, or hide it in full screen.
 
 ## 0.9.2
 
