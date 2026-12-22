@@ -1,6 +1,5 @@
 import Foundation
 @testable import Notchlet
-import os
 import Testing
 
 /// Default visibility under the active-provider cap, against a throwaway
@@ -188,43 +187,24 @@ struct UsageStoreTests {
         #expect(entry.schedule.nextDue(interval: 600) > .now)
     }
 
-    /// Its answers in turn.
-    private struct ScriptedProvider: UsageProvider {
-        let id = "scripted"
-        let name = "Scripted"
-        let isInstalled = true
-        let logoAssetName = "ClaudeLogo"
-        let authOptions: [AuthOption] = []
-        let signInHint = ""
-        let answers: OSAllocatedUnfairLock<[UsageSnapshot]>
-
-        func fetchUsage() async throws -> UsageSnapshot {
-            answers.withLock { $0.removeFirst() }
-        }
-    }
-
     @Test func anotherAccountStartsWithoutThePreviousNumbers() async {
         let reset = SavedReset(windowIDs: ["weekly"])
         func snapshot(_ account: String, resets: [SavedReset]? = nil) -> UsageSnapshot {
             UsageSnapshot(windows: [], fetchedAt: .now, savedResets: resets, accountKey: account)
         }
-        let answers = [snapshot("a", resets: [reset]), snapshot("a"), snapshot("b")]
-        let provider = ScriptedProvider(answers: OSAllocatedUnfairLock(initialState: answers))
-        let store = UsageStore(providers: [provider], defaults: defaults)
-        defer { store.suspend() }
 
         var changes: [(before: UsageSnapshot?, after: UsageSnapshot)] = []
-        for _ in answers {
+        for answer in [snapshot("a", resets: [reset]), snapshot("a"), snapshot("b")] {
+            // Each starts from what the one before saved.
+            let store = UsageStore(providers: [InstantProvider(snapshot: answer)], defaults: defaults)
             await withCheckedContinuation { continuation in
                 store.snapshotObserver = { _, before, after in
                     changes.append((before, after))
                     continuation.resume()
                 }
-                store.refreshNow(provider.id)
+                store.refreshNow("instant")
             }
-            while !store.fetchingIDs.isEmpty {
-                await Task.yield()
-            }
+            store.suspend()
         }
 
         #expect(changes.map(\.before?.accountKey) == [nil, "a", nil])
