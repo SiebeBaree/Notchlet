@@ -51,7 +51,7 @@ struct NotchView: View {
     @State private var widestGauges = 0
 
     /// Open because someone wants it to be, not for a notification.
-    private var isInUse: Bool { isHovering || shortcut.isHoldingOpen }
+    private var isInUse: Bool { isHovering || isDragging || shortcut.isHoldingOpen }
 
     private var expandedWidth: CGFloat {
         NotchGeometry.expandedWidth(notchSize: notchSize, gauges: max(widestGauges, UsagePane.gaugeCount(in: store)))

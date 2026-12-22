@@ -79,5 +79,19 @@ struct MainViewLayoutTests {
     @Test func nothingPickedShowsTheDefault() {
         let picked = layout([], from: ["claude-code", "codex"])
         #expect(MainViewLayout.slots(picked, of: [claude, codex]) == MainViewLayout.defaultSlots(of: [claude, codex]))
+        #expect(MainViewLayout.pickedSlots(picked, of: [claude, codex]).isEmpty)
+    }
+
+    @Test func anEditKeepsThePicksOfAProviderThatHadNoNumbers() {
+        let picked = layout([("codex", "secondary"), ("claude-code", "weekly")], from: ["claude-code", "codex"])
+        let signedOut = Self.provider("codex", windows: [])
+
+        let edited = MainViewLayout.edited(
+            picked, to: [Limit(providerID: "claude-code", windowID: "session")], of: [claude, signedOut]
+        )
+        #expect(names(MainViewLayout.slots(edited, of: [claude, codex])) == ["claude-code/session", "codex/secondary"])
+
+        let emptied = MainViewLayout.edited(picked, to: [], of: [claude, signedOut])
+        #expect(names(MainViewLayout.pickedSlots(emptied, of: [claude, signedOut])) == ["codex/-"])
     }
 }

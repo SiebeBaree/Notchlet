@@ -112,16 +112,11 @@ struct MainViewEditor: View {
         }
     }
 
-    /// Not through the slots when nothing is picked: those fall back to the
-    /// default, and an emptied row has to look empty here.
     private var shownLimits: [MainViewLayout.Limit] {
         if let drag {
             return drag.order
         }
-        if store.mainView?.limits.isEmpty == true {
-            return []
-        }
-        return store.mainViewSlots.compactMap { slot in
+        return store.pickedMainViewSlots.compactMap { slot in
             slot.windowID.map { Limit(providerID: slot.providerID, windowID: $0) }
         }
     }

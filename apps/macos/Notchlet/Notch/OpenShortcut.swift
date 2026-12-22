@@ -74,7 +74,7 @@ final class OpenShortcut {
             MainActor.assumeIsolated { shortcut.hold(!shortcut.isHoldingOpen) }
             return noErr
         }, 1, &pressed, Unmanaged.passUnretained(self).toOpaque(), &handler)
-        register()
+        register(shortcut)
     }
 
     func hold(_ open: Bool) {
@@ -120,27 +120,27 @@ final class OpenShortcut {
             NSEvent.removeMonitor(recorder)
         }
         recorder = nil
-        register()
+        register(shortcut)
     }
 
+    /// Keys that macOS refuses change nothing, so recording waits for others.
     func set(_ shortcut: KeyShortcut?) {
+        guard register(shortcut) else { return }
         self.shortcut = shortcut
         defaults.set(shortcut.flatMap { try? JSONEncoder().encode($0) }, forKey: Self.defaultsKey)
         Analytics.capture(.settingChanged(key: "open_shortcut", value: shortcut == nil ? "off" : "on"))
-        if isRecording {
-            stopRecording()
-        } else {
-            register()
-        }
+        stopRecording()
     }
 
-    private func register() {
+    /// False when macOS refuses the keys.
+    @discardableResult
+    private func register(_ shortcut: KeyShortcut?) -> Bool {
         unregister()
-        guard let shortcut else { return }
-        RegisterEventHotKey(
+        guard let shortcut else { return true }
+        return RegisterEventHotKey(
             UInt32(shortcut.keyCode), shortcut.carbonModifiers, EventHotKeyID(signature: 0x4E54_4348, id: 1),
             GetApplicationEventTarget(), 0, &hotKey
-        )
+        ) == noErr
     }
 
     private func unregister() {

@@ -43,9 +43,17 @@ struct MainViewLayout: Codable, Equatable {
         }
     }
 
-    /// The gauges to draw, a provider's side by side where its first one is.
-    /// `providers` are the ones that are on, in settings order.
+    /// The gauges to draw. The default ones when nothing that was picked is
+    /// there, since the main view is never empty.
     static func slots(_ layout: MainViewLayout?, of providers: [Provider]) -> [Slot] {
+        let picked = pickedSlots(layout, of: providers)
+        return picked.isEmpty ? defaultSlots(of: providers) : picked
+    }
+
+    /// What someone picked, a provider's side by side where its first one
+    /// is, and nothing once they removed it all. `providers` are the ones
+    /// that are on, in settings order.
+    static func pickedSlots(_ layout: MainViewLayout?, of providers: [Provider]) -> [Slot] {
         guard let layout else { return defaultSlots(of: providers) }
         var slots: [Slot] = []
         for limit in layout.limits {
@@ -65,9 +73,19 @@ struct MainViewLayout: Codable, Equatable {
                 slots.append(Slot(providerID: provider.id, windowID: provider.snapshot?.primaryWindow?.id))
             }
         }
-        guard !slots.isEmpty else { return defaultSlots(of: providers) }
         let kinds = Dictionary(uniqueKeysWithValues: providers.map { ($0.id, $0.kind) })
         return grouped(slots) { kinds[$0.providerID] ?? $0.providerID }
+    }
+
+    /// `limits` are what the editor shows after a change. A provider that is
+    /// off or has no numbers was not in it, so its picks stay as they were.
+    static func edited(_ layout: MainViewLayout?, to limits: [Limit], of providers: [Provider]) -> MainViewLayout {
+        let offered = providers.filter { $0.snapshot?.windows.isEmpty == false }.map(\.id)
+        let kept = (layout?.limits ?? []).filter { !offered.contains($0.providerID) }
+        return MainViewLayout(
+            limits: Array((limits + kept).prefix(maxLimits)),
+            providerIDs: (layout?.providerIDs ?? []).union(offered)
+        )
     }
 
     /// Keeps the order, with everything of one kind moved up to the first of
@@ -92,13 +110,16 @@ extension UsageStore {
         MainViewLayout.slots(mainView, of: mainViewProviders)
     }
 
+    /// Empty once every limit was removed, for the editor to show just that.
+    var pickedMainViewSlots: [MainViewLayout.Slot] {
+        MainViewLayout.pickedSlots(mainView, of: mainViewProviders)
+    }
+
     var showsDefaultMainView: Bool {
         mainViewSlots == MainViewLayout.defaultSlots(of: mainViewProviders)
     }
 
     func setMainView(_ limits: [MainViewLayout.Limit]) {
-        // A provider without numbers offered nothing to pick from.
-        let offered = mainViewProviders.filter { $0.snapshot?.windows.isEmpty == false }.map(\.id)
-        mainView = MainViewLayout(limits: limits, providerIDs: (mainView?.providerIDs ?? []).union(offered))
+        mainView = MainViewLayout.edited(mainView, to: limits, of: mainViewProviders)
     }
 }
