@@ -29,6 +29,22 @@ struct AgentWaitRulesTests {
         #expect(end?.effect == .clear)
     }
 
+    @Test func claudePausedForASubagentIsNotFinished() {
+        func effect(_ tasks: String) -> AgentHookEffect? {
+            message("claude-code", json: """
+            {"session_id":"abc","hook_event_name":"Stop","last_assistant_message":"waiting","background_tasks":[\(tasks)],"session_crons":[]}
+            """)?.effect
+        }
+        let shell = #"{"id":"bcrz8b2d2","type":"shell","status":"running","description":"Dev server","command":"pnpm dev"}"#
+        let subagent = #"{"id":"a60938af0","type":"subagent","status":"running","description":"Probe","agent_type":"general-purpose"}"#
+        let workflow = #"{"id":"w1","type":"workflow","status":"running","description":"Review"}"#
+        #expect(effect(subagent) == .ignore)
+        #expect(effect(workflow) == .ignore)
+        #expect(effect("\(shell),\(subagent)") == .ignore)
+        #expect(effect(shell) == .wait(.finished))
+        #expect(effect("") == .wait(.finished))
+    }
+
     @Test func claudeNotificationsOnlyCountWhenSomeoneHasToAnswer() {
         func effect(_ type: String) -> AgentHookEffect? {
             message("claude-code", json: """

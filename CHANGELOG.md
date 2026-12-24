@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Stop calling Claude Code done while its subagents still work. The notch now
+  waits until the main agent has their results and finishes its own turn.
+
 ## 1.0.0
 
 - Choose which limits the main view shows. Open Main view in settings, click a
