@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.0.1
 
 - Stop calling Claude Code done while its subagents still work. The notch now
   waits until the main agent has their results and finishes its own turn.
