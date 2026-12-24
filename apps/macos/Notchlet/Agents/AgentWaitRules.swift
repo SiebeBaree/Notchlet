@@ -31,6 +31,9 @@ nonisolated enum AgentWaitRules {
         "quota_auto_resume_stale",
     ]
 
+    /// Background tasks that end by handing their result to the main agent.
+    static let claudeHandBackTypes: Set<String> = ["subagent", "workflow"]
+
     /// The fallback for a wait with no host: any of these coming to the
     /// front means the person went to look at a terminal.
     static let terminalHosts: Set<String> = [
@@ -89,12 +92,20 @@ nonisolated enum AgentWaitRules {
         }
     }
 
+    /// Claude Code also sends Stop when the main agent only pauses for its
+    /// subagents. Their report starts its next turn, which ends in a Stop of
+    /// its own. A shell does not count: a dev server never reports back.
+    private static func claudeGoesOnByItself(_ payload: [String: Any]) -> Bool {
+        let tasks = payload["background_tasks"] as? [[String: Any]] ?? []
+        return tasks.contains { claudeHandBackTypes.contains($0["type"] as? String ?? "") }
+    }
+
     static func effect(provider: AgentCLI, payload: [String: Any]) -> AgentHookEffect {
         let event = payload["hook_event_name"] as? String
         switch provider {
         case .claudeCode:
             switch event {
-            case "Stop": return .wait(.finished)
+            case "Stop": return claudeGoesOnByItself(payload) ? .ignore : .wait(.finished)
             // Fires instead of Stop when the API refused the turn.
             case "StopFailure":
                 return payload["error"] as? String == "rate_limit" ? .wait(.stopped) : .ignore
