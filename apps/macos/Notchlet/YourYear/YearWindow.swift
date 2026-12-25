@@ -96,6 +96,7 @@ final class YearStage: NSView {
     private let blur = NSVisualEffectView()
     private let picture = NSView()
     private let controls = ShowControls.Model()
+    private let controlsFrame: CGRect
     private let isStill = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
 
     private var link: CADisplayLink?
@@ -117,6 +118,10 @@ final class YearStage: NSView {
         self.show = show
         self.renderer = renderer
         self.size = size
+        controlsFrame = CGRect(
+            x: size.width / 2 - ShowControls.width / 2, y: size.height - notchSize.height,
+            width: ShowControls.width, height: notchSize.height
+        )
         sentences = YearSentences(show: show, size: size, scale: scale)
         super.init(frame: CGRect(origin: .zero, size: size))
 
@@ -139,10 +144,7 @@ final class YearStage: NSView {
             togglePause: { [weak self] in self?.togglePause() }, stop: { [weak self] in self?.finish(ended: false) }
         ))
         overlay.sizingOptions = []
-        overlay.frame = CGRect(
-            x: size.width / 2 - ShowControls.width / 2, y: size.height - notchSize.height,
-            width: ShowControls.width, height: notchSize.height
-        )
+        overlay.frame = controlsFrame
         for view in [blur, picture] {
             view.frame = bounds
             addSubview(view)
@@ -238,7 +240,7 @@ final class YearStage: NSView {
             }
         } else {
             lightLevel -= lightLevel * min(1, elapsed * 7)
-            guard mode == .playing ? advance(by: elapsed) : true else {
+            guard advance(by: mode == .playing ? elapsed : 0) else {
                 finish(ended: true)
                 return
             }
@@ -257,7 +259,7 @@ final class YearStage: NSView {
         guard index < stills.count else { return false }
         time = stills[index]
         let age = stillTime - Double(index) * Self.stillLength
-        alphaValue = min(1, age / 0.5, (Self.stillLength - age) / 0.4)
+        alphaValue = mode == .paused ? 1 : min(1, age / 0.5, (Self.stillLength - age) / 0.4)
         return true
     }
 
@@ -323,15 +325,24 @@ final class YearStage: NSView {
     override func mouseMoved(with event: NSEvent) {
         let point = convert(event.locationInWindow, from: nil)
         pointerTarget = SIMD3((point.x - size.width / 2) / size.height, 1 - point.y / size.height, 1)
-        showControls()
+        if mode != .light, isStill || time > YearScript.free {
+            controls.show(staying: controlsFrame.contains(point))
+        }
     }
 
     override func mouseExited(with event: NSEvent) {
         pointerTarget.z = 0
+        if controls.isShown {
+            controls.show(staying: false)
+        }
     }
 
+    /// Not before the first drop is free, for the second click of a double
+    /// click on Play.
     override func mouseUp(with event: NSEvent) {
-        jump(forward: true)
+        if isStill || time > YearScript.free {
+            jump(forward: true)
+        }
     }
 
     override func keyDown(with event: NSEvent) {
@@ -343,15 +354,10 @@ final class YearStage: NSView {
         default: super.keyDown(with: event)
         }
     }
-
-    private func showControls() {
-        guard mode != .light, isStill || time > YearScript.free else { return }
-        controls.show()
-    }
 }
 
 /// Pause and stop on either side of the cutout, for as long as the pointer
-/// moves.
+/// moves or is on them.
 struct ShowControls: View {
     @Observable
     final class Model {
@@ -359,9 +365,10 @@ struct ShowControls: View {
         var isPaused = false
         @ObservationIgnored private var hiding: Task<Void, Never>?
 
-        func show() {
+        func show(staying: Bool) {
             isShown = true
             hiding?.cancel()
+            guard !staying else { return }
             hiding = Task { [weak self] in
                 try? await Task.sleep(for: .seconds(1.6))
                 guard !Task.isCancelled else { return }

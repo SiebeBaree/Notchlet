@@ -83,9 +83,20 @@ struct YearFactsTests {
     }
 
     @Test func aNewPlanCountsFromItsOwnMonth() throws {
-        let log = plans([("2026-10-10", Self.claude, 20), ("2026-11-12", Self.claude, 200)])
+        let log = plans([
+            ("2026-10-10", Self.claude, 20), ("2026-11-12", Self.claude, 200), ("2026-12-29", Self.claude, 200),
+        ])
         let facts = try #require(facts([Self.row("2026-10-01", output: 50_000_000)], plans: log))
         #expect(facts.worth?.paid == 420)
+    }
+
+    @Test func aPlanStopsCountingAfterTheMonthItWasLastSeen() throws {
+        let log = plans([("2026-09-20", Self.claude, 100), ("2026-10-31", Self.claude, 100)])
+        let rows = ["2026-09-20", "2026-12-01"].map { Self.row($0, output: 10_000_000) }
+        let facts = try #require(facts(rows, plans: log))
+        let worth = try #require(facts.worth)
+        #expect(worth.paid == 200)
+        #expect(abs(worth.atAPIPrices - 250) < 0.01)
     }
 
     @Test func aPlanWithoutAPriceStaysOutOfBothAmounts() throws {
@@ -106,13 +117,25 @@ struct YearFactsTests {
         #expect(try #require(facts([Self.row("2026-12-01")])).worth == nil)
     }
 
-    @Test func onlyAChangeOfPriceIsNews() {
+    /// A new Mac next to one with a whole year.
+    @Test func startsAtTheFirstDayAnyMacKnows() throws {
+        let rows = [Self.row("2026-03-01"), Self.row("2026-12-28")]
+        #expect(try #require(facts(rows, since: "2026-12-26")).tokens == 2_000_000)
+    }
+
+    /// The last day it plays in the longest year.
+    @Test func otherMacsShareTheWholeYear() {
+        let since = TestSupport.day("2029-01-31").advanced(by: -OtherMacs.sharedDays, calendar: calendar)
+        #expect(since <= TestSupport.day("2028-01-01"))
+    }
+
+    @Test func aPlanIsSavedOnceAMonth() {
         var log = PlanLog()
         let plan = UsagePlan(name: "Claude Pro", monthlyPrice: 20)
-        let isNews = [(Self.claude, "2026-12-29"), (Self.claude, "2026-12-30"), ("codex", "2026-12-30")].map {
-            log.note(plan, of: $0.0, on: TestSupport.day($0.1))
+        let saves = ["2026-11-29", "2026-11-30", "2026-12-01"].map {
+            log.note(plan, of: Self.claude, on: TestSupport.day($0))
         }
-        #expect(isNews == [true, false, true])
+        #expect(saves == [true, false, true])
     }
 }
 
@@ -172,6 +195,33 @@ struct YearShowTests {
         #expect(script.sentences.map(\.text) == [
             "thousand tokens", "was your biggest day", "Happy new year", "for using Notchlet",
         ])
+    }
+
+    /// With Reduce Motion the show jumps from one to the next.
+    @Test func aStillOnlyHasTheSentencesOfItsScene() {
+        let show = show(Self.full), script = show.script
+        let sentences = YearSentences(show: show, size: CGSize(width: 320, height: 208), scale: 1)
+        for still in script.stills {
+            sentences.update(to: still, isStill: true)
+            let words = script.sentences.filter { $0.start <= still && still < $0.end }
+                .reduce(0) { $0 + $1.text.split(separator: " ").count }
+            let isProjects = script.scenes.last { $0.start <= still }?.name == .projects
+            let shown = sentences.layer.sublayers?.filter { !$0.isHidden }.count
+            #expect(shown == words + (isProjects ? Self.full.projects.count : 0), "at \(still)")
+        }
+    }
+
+    /// 2029 to 2030 changes two digits.
+    @Test func onlyALastDigitThatChangesAloneIsSwapped() {
+        func swaps(_ year: Int) -> Bool? {
+            let facts = YearFacts(
+                year: year, tokens: 1, topModel: nil, projects: [], biggestDay: DayKey(year: year, month: 5, day: 1),
+                streak: nil, worth: nil, nextYearIsUntouched: false
+            )
+            return YearScript(facts, calendar: calendar).scenes.first { $0.name == .newYear }?.swapsLastDigit
+        }
+        #expect(swaps(2026) == true)
+        #expect(swaps(2029) == false)
     }
 
     @Test func countsUpInRoundNumbers() {

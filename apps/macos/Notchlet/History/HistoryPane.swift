@@ -39,16 +39,17 @@ struct HistoryPane: View {
         let span = range.span(endingOn: today, calendar: calendar)
         let selected = ledger.summary(span)
         let macs = history.macs(scope, in: span)
+        let offeredYear = year.offeredYear
 
         VStack(alignment: .leading, spacing: 12) {
-            if providers.count > 1 || year.offeredYear != nil {
+            if providers.count > 1 || offeredYear != nil {
                 HStack(spacing: 0) {
                     if providers.count > 1 {
                         ScopeChips(providers: providers, scope: $scope)
                     }
                     Spacer(minLength: 4)
-                    if let offered = year.offeredYear {
-                        HoverTextButton("Your \(String(offered))") { year.open(offered) }
+                    if let offeredYear {
+                        HoverTextButton("Your \(String(offeredYear))") { year.open(offeredYear) }
                     }
                 }
             }

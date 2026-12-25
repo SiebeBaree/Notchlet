@@ -6,7 +6,7 @@
   over the whole screen for a minute with your tokens, top model, projects,
   biggest day and what your plans were worth. It ends with an image to share.
   Click Later and it asks once more on January 1. The historic view can play
-  it all through January.
+  it all through January. It needs a Mac with Apple silicon.
 
 ## 1.0.1
 

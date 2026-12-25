@@ -47,6 +47,10 @@ final class NotchWindowController: NSWindowController {
 
         super.init(window: panel)
         placement.didChange = { [weak self] in self?.reposition() }
+        placement.isNotchShown = { [weak self] in
+            guard let self else { return true }
+            return !self.placement.hidesInFullScreen || panel.isOnActiveSpace
+        }
         reposition()
         NotificationCenter.default.addObserver(
             self,

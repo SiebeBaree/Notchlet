@@ -83,7 +83,7 @@ The share icon turns the historic view into a PNG. It leads with cost, tokens or
 
 <img src="docs/your-2026.png" alt="The image at the end of Your 2026, with 4.1 billion tokens in liquid letters" width="640">
 
-On December 31 the notch asks to play your year. The show takes over the whole screen for a minute with your tokens, top model, projects, biggest day, longest streak and what you paid next to what the same tokens cost at API prices. It ends with an image to copy or save, without amounts or project names. Click Later and it asks once more on January 1. The historic view can play it through January.
+On December 31 the notch asks to play your year. The show takes over the whole screen for a minute with your tokens, top model, projects, biggest day, longest streak and what you paid next to what the same tokens cost at API prices. It ends with an image to copy or save, without amounts or project names. Click Later and it asks once more on January 1. The historic view can play it through January. Apple silicon only.
 
 ### Settings
 

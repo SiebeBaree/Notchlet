@@ -153,7 +153,7 @@ nonisolated struct YearScript {
         var turn = night(.newYear, nextYear, length: 7.7)
         turn.change = 0.7
         turn.splash = 12
-        turn.swapsLastDigit = true
+        turn.swapsLastDigit = facts.year % 10 != 9
         turn.isStop = false
         // While the fireworks still hang there.
         turn.still = 6.35

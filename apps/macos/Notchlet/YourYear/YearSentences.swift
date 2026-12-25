@@ -104,10 +104,11 @@ final class YearSentences {
     /// With Reduce Motion the words are simply there.
     func update(to time: Double, isStill: Bool) {
         for sentence in sentences {
+            let isOn = time >= sentence.start && time < sentence.end
             let leaving = isStill ? 0 : ramp(0, 0.26, time - sentence.end)
             for (index, (word, middle)) in sentence.words.enumerated() {
-                let part = isStill && time >= sentence.start && time < sentence.end
-                    ? 1 : clamp((time - sentence.start - Double(index) * 0.075) / 0.62)
+                let part = isStill
+                    ? (isOn ? 1 : 0) : clamp((time - sentence.start - Double(index) * 0.075) / 0.62)
                 let arrived = 1 - pow(1 - part, 3.2)
                 word.show(
                     at: CGPoint(

@@ -110,10 +110,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 notchInUse: store?.isPanelOpen ?? true || waits.isWaiting || year.stage != .closed
             )
             await history?.ingestIfDue()
-            await year.askIfDue(
-                isNotchBusy: store?.isPanelOpen ?? true || waits.isWaiting || alerts.current != nil
+            await year.askIfDue {
+                store?.isPanelOpen ?? true || waits.isWaiting || alerts.current != nil
                     || scanner?.pending.isEmpty == false || updater.releaseNotes != nil
-            )
+            }
             guard !Task.isCancelled, history?.isIngesting != true else { return }
             await scanner?.scanIfDue()
             Analytics.beatIfNewDay()

@@ -27,6 +27,10 @@ struct NotchView: View {
         var isYear: Bool {
             if case .year = self { true } else { false }
         }
+
+        var isYearImage: Bool {
+            if case .year(.finished) = self { true } else { false }
+        }
     }
 
     let store: UsageStore
@@ -68,7 +72,7 @@ struct NotchView: View {
     private var isInUse: Bool { isHovering || isDragging || shortcut.isHoldingOpen }
 
     private var expandedWidth: CGFloat {
-        if case .year(.finished) = pane {
+        if pane.isYearImage {
             return YearPane.imageWidth
         }
         return NotchGeometry.expandedWidth(
@@ -150,7 +154,7 @@ struct NotchView: View {
             if let target {
                 // Someone reading another pane is not interrupted; they see
                 // it when they leave. The image is what they were watching for.
-                if !isInUse || pane.isNotification || target.isYear {
+                if !isInUse || pane.isNotification || target.isYearImage {
                     showNotification(target)
                 }
             } else if pane.isYear {

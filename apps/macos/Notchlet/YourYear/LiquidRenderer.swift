@@ -56,6 +56,16 @@ final class LiquidRenderer {
         let glow: [MTLTexture]
     }
 
+    /// The textures live in memory the processor shares with the graphics
+    /// card, which an Intel Mac does not have for them.
+    static var isSupported: Bool {
+        #if arch(arm64)
+            true
+        #else
+            false
+        #endif
+    }
+
     static let outputFormat = MTLPixelFormat.bgra8Unorm
     private static let lightFormat = MTLPixelFormat.rgba16Float
     /// Steps per level, smallest first. Coarse to fine, so nothing has to be
@@ -76,7 +86,7 @@ final class LiquidRenderer {
 
     /// Nil on a Mac that cannot draw it.
     init?() async {
-        guard let device = MTLCreateSystemDefaultDevice(), device.supports32BitFloatFiltering,
+        guard Self.isSupported, let device = MTLCreateSystemDefaultDevice(), device.supports32BitFloatFiltering,
               let queue = device.makeCommandQueue(),
               let blank = Self.texture(device, 1, 1, .r32Float),
               let library = try? await device.makeLibrary(source: LiquidShaders.source, options: nil),

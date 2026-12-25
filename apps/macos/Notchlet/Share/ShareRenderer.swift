@@ -68,9 +68,14 @@ enum ShareRenderer {
         if let window {
             panel.beginSheetModal(for: window, completionHandler: finish)
         } else {
+            let front = NSWorkspace.shared.frontmostApplication
             NSApp.activate(ignoringOtherApps: true)
             panel.level = .popUpMenu
-            panel.begin(completionHandler: finish)
+            panel.begin { response in
+                finish(response)
+                // The notch is nothing to go on typing in.
+                front?.activate(from: .current)
+            }
         }
     }
 }

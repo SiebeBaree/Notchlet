@@ -32,6 +32,8 @@ final class YourYear {
     private(set) var stage = Stage.closed
     /// Set for a moment after a copy, so the button can say it worked.
     private(set) var copied = false
+    /// Drawing failed, which another try would not change.
+    private var cannotDraw = !LiquidRenderer.isSupported
     @ObservationIgnored private var showing: Showing?
     @ObservationIgnored private var isPreparing = false
     @ObservationIgnored private var retryAt = Date.distantPast
@@ -60,7 +62,13 @@ final class YourYear {
 
     /// The year the historic view has a button for.
     var offeredYear: Int? {
-        YearQuestion.offeredYear(on: history.today).flatMap { facts($0) == nil ? nil : $0 }
+        guard !cannotDraw, let year = YearQuestion.offeredYear(on: history.today),
+              YearFacts.days(
+                  of: year, ledger: history.ledger(.all), coverageStart: history.coverageStart(.all),
+                  today: history.today, calendar: history.calendar
+              ) != nil
+        else { return nil }
+        return year
     }
 
     // MARK: Asking
@@ -79,22 +87,30 @@ final class YourYear {
     }
 
     var nextQuestionAt: Date? {
-        YearQuestion.next(after: .now, memory: memory, calendar: history.calendar).map { max($0, retryAt) }
+        cannotDraw
+            ? nil
+            : YearQuestion.next(after: .now, memory: memory, calendar: history.calendar).map { max($0, retryAt) }
     }
 
-    /// Only for someone who is at the Mac and has nothing else to look at
-    /// in the notch.
-    func askIfDue(isNotchBusy: Bool) async {
-        guard Date.now >= retryAt,
+    /// Only for someone who is at the Mac, can see the notch and has
+    /// nothing else to look at in it.
+    func askIfDue(isNotchBusy: () -> Bool) async {
+        guard !cannotDraw, Date.now >= retryAt,
               let question = YearQuestion.due(at: .now, memory: memory, calendar: history.calendar) else { return }
         retryAt = .now.addingTimeInterval(Self.retryDelay)
-        guard stage == .closed, !isNotchBusy, UserPresence.idleSeconds < Self.retryDelay, history.lastIngestAt != nil
+        guard stage == .closed, !isNotchBusy(), placement.isNotchShown(),
+              UserPresence.idleSeconds < Self.retryDelay, history.lastIngestAt != nil
         else { return }
         guard let facts = facts(question.year) else {
             memory.doneYear = question.year
             return
         }
         guard await prepare(facts) else { return }
+        // Preparing takes long enough for someone to open the notch.
+        guard !isNotchBusy() else {
+            showing = nil
+            return
+        }
         ask(question)
         if question.isLast {
             memory.doneYear = question.year
@@ -162,13 +178,16 @@ final class YourYear {
         showing = nil
     }
 
-    /// Reads the words, draws both pictures and makes the window. False on
-    /// a Mac that cannot draw it.
+    /// Reads the words, draws both pictures and makes the window. False
+    /// when there is nothing to show.
     private func prepare(_ facts: YearFacts) async -> Bool {
-        guard !isPreparing, showing == nil, let screen = placement.updateScreen() else { return false }
+        guard !cannotDraw, !isPreparing, showing == nil else { return false }
         isPreparing = true
         defer { isPreparing = false }
-        guard let renderer = await LiquidRenderer() else { return false }
+        guard let renderer = await LiquidRenderer() else {
+            cannotDraw = true
+            return false
+        }
         let script = YearScript(facts, calendar: history.calendar)
         await withTaskGroup(of: Void.self) { group in
             for word in script.words {
@@ -177,7 +196,12 @@ final class YourYear {
         }
         guard let picture = await YearImage.question(facts, renderer: renderer),
               let image = await YearImage.make(facts, renderer: renderer, calendar: history.calendar)
-        else { return false }
+        else {
+            cannotDraw = true
+            return false
+        }
+        // Not before the drawing: a display can come or go during it.
+        guard let screen = placement.updateScreen() else { return false }
         let notchSize = NotchWindowController.notchSize(of: screen)
         let show = YearShow(script: script, words: renderer.words, screen: screen.frame.size, notch: notchSize)
         let window = YearWindow(

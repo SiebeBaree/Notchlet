@@ -19,7 +19,7 @@ nonisolated struct YearShow {
         self.script = script
         self.words = words
         aspect = screen.width / screen.height
-        self.notch = SIMD2(notch.width / 2, notch.height) / screen.height
+        self.notch = SIMD2(Double(notch.width / screen.height) / 2, Double(notch.height / screen.height))
         scale = min(1.12, aspect / 1.6)
         fireworks = Fireworks(
             start: script.start(of: .newYear) ?? .infinity, spread: min(1.1, aspect / 1.6), scale: scale
