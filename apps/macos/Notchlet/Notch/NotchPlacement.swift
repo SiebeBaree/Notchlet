@@ -21,6 +21,9 @@ final class NotchPlacement {
     private(set) var hidesInFullScreen: Bool
     /// The window controller moves the notch here.
     @ObservationIgnored var didChange: () -> Void = {}
+    /// False while a full-screen app hides the notch, by the window
+    /// controller.
+    @ObservationIgnored var isNotchShown: () -> Bool = { true }
     private let defaults: UserDefaults
 
     init(defaults: UserDefaults = .standard) {

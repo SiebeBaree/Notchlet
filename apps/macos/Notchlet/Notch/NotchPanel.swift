@@ -14,7 +14,8 @@ final class NotchPanel: NSPanel {
         isOpaque = false
         backgroundColor = .clear
         hasShadow = false
-        level = .statusBar
+        // Over the show, which covers the menu bar.
+        level = .init(NSWindow.Level.statusBar.rawValue + 1)
         isMovable = false
         isReleasedWhenClosed = false
     }

@@ -44,9 +44,9 @@ nonisolated struct OtherMac: Equatable, Sendable {
 }
 
 nonisolated enum OtherMacs {
-    /// The shared rows stop at the oldest day the historic view and the
-    /// image can show, which keeps each file under a year.
-    static let sharedDays = ActivityGrid.weeks * 7
+    /// The oldest day anything can show: Your 2026 still plays on January
+    /// 31 and goes back to the first day of the year before.
+    static let sharedDays = 366 + 30
 
     static func rows(_ rows: [DailyUsage], of provider: LocalProvider) -> [MacFile.Row] {
         UsageRollup.withoutProjects(rows).map { row in

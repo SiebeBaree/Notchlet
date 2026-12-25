@@ -6,7 +6,7 @@ import SwiftUI
 /// is drawn: the panel is non-opaque, so clicks in the transparent area go
 /// to the window below.
 struct NotchView: View {
-    private enum Pane {
+    private enum Pane: Equatable {
         case usage
         case editor
         case history
@@ -14,6 +14,23 @@ struct NotchView: View {
         case alerts
         case releaseNotes
         case settings
+        case year(YourYear.Stage)
+
+        /// Not opened by hand but by something the notch has to say.
+        var isNotification: Bool {
+            switch self {
+            case .alerts, .secrets, .releaseNotes, .year: true
+            case .usage, .editor, .history, .settings: false
+            }
+        }
+
+        var isYear: Bool {
+            if case .year = self { true } else { false }
+        }
+
+        var isYearImage: Bool {
+            if case .year(.finished) = self { true } else { false }
+        }
     }
 
     let store: UsageStore
@@ -24,6 +41,7 @@ struct NotchView: View {
     let waits: AgentWaits
     let placement: NotchPlacement
     let shortcut: OpenShortcut
+    let year: YourYear
     let notchSize: CGSize
     /// Grows the window before the card expands or the wait line appears,
     /// and shrinks it once the collapse animation has ended.
@@ -54,13 +72,25 @@ struct NotchView: View {
     private var isInUse: Bool { isHovering || isDragging || shortcut.isHoldingOpen }
 
     private var expandedWidth: CGFloat {
-        NotchGeometry.expandedWidth(notchSize: notchSize, gauges: max(widestGauges, UsagePane.gaugeCount(in: store)))
+        if pane.isYearImage {
+            return YearPane.imageWidth
+        }
+        return NotchGeometry.expandedWidth(
+            notchSize: notchSize,
+            gauges: max(widestGauges, UsagePane.gaugeCount(in: store))
+        )
     }
 
-    /// The notification the notch holds open until it is dealt with: a
-    /// usage alert first, then leaked secrets, then what a new version
-    /// changed.
+    /// The notification the notch holds open until it is dealt with: Your
+    /// 2026 first, then a usage alert, then leaked secrets, then what a new
+    /// version changed. They wait for the show to end.
     private var notificationPane: Pane? {
+        if year.isPlaying {
+            return nil
+        }
+        if year.isInNotch {
+            return .year(year.stage)
+        }
         if alerts.current != nil {
             return .alerts
         }
@@ -115,16 +145,22 @@ struct NotchView: View {
                 setLine(kind)
             }
         }
+        .onChange(of: year.isPlaying) { _, isPlaying in
+            if isPlaying {
+                close()
+            }
+        }
         .onChange(of: notificationPane, initial: true) { _, target in
-            let onNotification = pane == .alerts || pane == .secrets || pane == .releaseNotes
             if let target {
                 // Someone reading another pane is not interrupted; they see
-                // it when they leave.
-                if !isInUse || onNotification {
+                // it when they leave. The image is what they were watching for.
+                if !isInUse || pane.isNotification || target.isYearImage {
                     showNotification(target)
                 }
+            } else if pane.isYear {
+                close()
             } else {
-                if onNotification {
+                if pane.isNotification {
                     show(.usage)
                 }
                 if !isInUse {
@@ -134,7 +170,20 @@ struct NotchView: View {
         }
     }
 
+    /// Also under the pointer, for a button that is about closing it.
+    private func close() {
+        isHovering = false
+        shortcut.hold(false)
+        setExpanded(false)
+        store.setPanelOpen(false)
+        trackOpenClose(hovering: false)
+    }
+
     private func hoverChanged(_ hovering: Bool) {
+        guard !year.isPlaying else {
+            shortcut.hold(false)
+            return
+        }
         if hovering {
             waits.markSeen()
         } else if let notificationPane {
@@ -279,7 +328,16 @@ struct NotchView: View {
     /// Either side of everything under the cutout.
     private static let inset: CGFloat = 20
 
+    @ViewBuilder
     private var expandedContent: some View {
+        if case let .year(stage) = pane {
+            YearPane(year: year, stage: stage, notchHeight: notchSize.height)
+        } else {
+            card
+        }
+    }
+
+    private var card: some View {
         VStack(alignment: .leading, spacing: 12) {
             // Leave room for the physical notch cutout.
             Spacer().frame(height: notchSize.height)
@@ -288,7 +346,7 @@ struct NotchView: View {
             case .settings:
                 NotchSettingsView(
                     store: store, history: history, updater: updater, scanner: scanner, alerts: alerts, waits: waits,
-                    placement: placement, shortcut: shortcut,
+                    placement: placement, shortcut: shortcut, year: year,
                     editMainView: { show(.editor) }
                 )
             case .secrets:
@@ -298,7 +356,10 @@ struct NotchView: View {
             case .releaseNotes:
                 ReleaseNotesPane(updater: updater)
             case .history:
-                HistoryPane(history: history, scope: Binding(get: { resolvedScope }, set: { historyScope = $0 }))
+                HistoryPane(
+                    history: history, year: year,
+                    scope: Binding(get: { resolvedScope }, set: { historyScope = $0 })
+                )
             case .usage:
                 WaitList(waits: waits, store: store)
                 UsagePane(
@@ -307,6 +368,8 @@ struct NotchView: View {
                 )
             case .editor:
                 MainViewEditor(store: store, isDragging: $isDragging) { show(.usage) }
+            case .year:
+                EmptyView()
             }
         }
         .padding(.horizontal, Self.inset)
@@ -459,7 +522,7 @@ struct NotchView: View {
         case .history:
             history.ingestIfStale()
             Analytics.capture(.historyOpened(scope: resolvedScope.rawValue))
-        case .usage, .editor, .secrets, .alerts, .releaseNotes:
+        case .usage, .editor, .secrets, .alerts, .releaseNotes, .year:
             break
         }
     }

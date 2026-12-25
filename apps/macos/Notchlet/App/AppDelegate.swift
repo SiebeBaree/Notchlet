@@ -10,6 +10,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let scanner: SecretScanner
         let alerts: UsageAlerts
         let waits: AgentWaits
+        let year: YourYear
         let updater: UpdateController
         let shareController: ShareWindowController
         let shortcut: OpenShortcut
@@ -57,7 +58,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Analytics.beatIfNewDay()
         #if DEBUG
             DebugTrigger.listen(.init(
-                store: services.store, scanner: services.scanner, alerts: services.alerts, waits: services.waits
+                store: services.store, scanner: services.scanner, alerts: services.alerts, waits: services.waits,
+                year: services.year
             ))
         #endif
     }
@@ -96,35 +98,49 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         store.providersDidChange = { [weak waits] in waits?.installHooks() }
         waits.limitRanOut = { [weak store] in store?.refreshSoon($0) }
         updater.installBecameReady = { [weak store] in store?.reschedule() }
+        let alerts = UsageAlerts()
+        let placement = NotchPlacement()
+        let year = YourYear(history: history, placement: placement)
+        // The schedule survives a relaunch, so the next fetch can be half an
+        // hour away.
+        for entry in store.entries {
+            entry.snapshot.map { year.note($0, of: entry.id) }
+        }
         store.nextBackgroundRefresh = { [weak history, weak scanner] in
-            [history?.nextRefreshAt, scanner?.nextRefreshAt, updater.nextInstallAt].compactMap(\.self).min()
+            [history?.nextRefreshAt, scanner?.nextRefreshAt, updater.nextInstallAt, year.nextQuestionAt]
+                .compactMap(\.self).min()
         }
         store.backgroundRefresh = { [weak store, weak history, weak scanner] in
-            updater.installIfIdle(notchInUse: store?.isPanelOpen ?? true || waits.isWaiting)
+            updater.installIfIdle(
+                notchInUse: store?.isPanelOpen ?? true || waits.isWaiting || year.stage != .closed
+            )
             await history?.ingestIfDue()
+            await year.askIfDue {
+                store?.isPanelOpen ?? true || waits.isWaiting || alerts.current != nil
+                    || scanner?.pending.isEmpty == false || updater.releaseNotes != nil
+            }
             guard !Task.isCancelled, history?.isIngesting != true else { return }
             await scanner?.scanIfDue()
             Analytics.beatIfNewDay()
         }
-        let alerts = UsageAlerts()
         store.snapshotObserver = { [alerts, waits] provider, previous, current in
+            year.note(current, of: provider.id)
             alerts.snapshotDidChange(
                 providerID: provider.id, previous: previous, current: current,
                 freed: waits.snapshotDidChange(providerID: provider.id, current: current)
             )
         }
-        let placement = NotchPlacement()
         let shareController = ShareWindowController(history: history, store: store, placement: placement)
         let shortcut = OpenShortcut()
         let notchController = NotchWindowController(
             store: store, history: history, updater: updater, scanner: scanner, alerts: alerts, waits: waits,
-            placement: placement, shortcut: shortcut
+            placement: placement, shortcut: shortcut, year: year
         ) { scope in
             Analytics.capture(.shareOpened(scope: scope.rawValue))
             shareController.show(scope: scope)
         }
         return Services(
-            store: store, history: history, scanner: scanner, alerts: alerts, waits: waits,
+            store: store, history: history, scanner: scanner, alerts: alerts, waits: waits, year: year,
             updater: updater, shareController: shareController, shortcut: shortcut, notchController: notchController
         )
     }

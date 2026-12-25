@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- Watch your year on December 31. The notch asks to play Your 2026, which takes
+  over the whole screen for a minute with your tokens, top model, projects,
+  biggest day and what your plans were worth. It ends with an image to share.
+  Click Later and it asks once more on January 1. The historic view can play
+  it all through January. It needs a Mac with Apple silicon.
+- See what ChatGPT's $100 and $500 Pro plans are worth. The share image only
+  knew the price of the $20 and $200 plans.
+
 ## 1.0.1
 
 - Stop calling Claude Code done while its subagents still work. The notch now

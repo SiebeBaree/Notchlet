@@ -16,12 +16,14 @@
         case agentFinished = "finished"
         case agentNeedsInput = "input"
         case agentStopped = "stopped"
+        case yourYear = "year"
 
         struct Targets {
             let store: UsageStore
             let scanner: SecretScanner
             let alerts: UsageAlerts
             let waits: AgentWaits
+            let year: YourYear
         }
 
         var title: String {
@@ -36,6 +38,7 @@
             case .agentFinished: "Agent finished"
             case .agentNeedsInput: "Agent asks"
             case .agentStopped: "Agent stopped"
+            case .yourYear: "Your year"
             }
         }
 
@@ -68,6 +71,8 @@
                 targets.waits.showTestWait(kind: .needsInput)
             case .agentStopped:
                 targets.waits.showTestWait(kind: .stopped)
+            case .yourYear:
+                targets.year.showTestQuestion()
             }
         }
 

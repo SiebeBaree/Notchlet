@@ -8,10 +8,12 @@ nonisolated struct CodexHistorySource: UsageHistorySource {
         FileManager.default.homeDirectoryForCurrentUser.appending(path: $0)
     }
 
+    private let roots: [URL]
     private let reader: LogDirectoryReader<CodexLogParser>
 
     /// A thread present under both roots keeps the live copy.
     init(roots: [URL] = Self.defaultRoots) {
+        self.roots = roots
         reader = LogDirectoryReader(roots: roots)
     }
 
@@ -23,6 +25,23 @@ nonisolated struct CodexHistorySource: UsageHistorySource {
 
     func events(since: Date?) async throws -> [UsageEvent] {
         try await reader.events(since: since)
+    }
+
+    /// Codex compresses a thread after about a week, and the scanner is the
+    /// one thing here that can open those. The newest threads of a month
+    /// say which plan it ended on.
+    @concurrent
+    func plans() async -> [LoggedPlan] {
+        let threads = ["jsonl", "zst"].flatMap {
+            LogFiles.list(under: roots, withExtension: $0, modifiedSince: nil).map(\.url)
+        }
+        // rollout-2026-10-09T15-18-02-<id>.jsonl
+        let months = Dictionary(grouping: threads) { $0.lastPathComponent.prefix("rollout-2026-10".count) }
+        let newest = months.values.flatMap { threads in
+            threads.sorted { $0.lastPathComponent < $1.lastPathComponent }.suffix(5)
+        }
+        let matches = try? await Betterleaks.matches(of: CodexLogParser.planPattern, keyword: "plan_type", in: newest)
+        return (matches ?? []).compactMap(CodexLogParser.plan)
     }
 }
 
@@ -135,6 +154,18 @@ nonisolated enum CodexLogParser: LogLineParser {
             model: state.model.map { $0 + state.tierSuffix }, timestamp: timestamp, tokens: tokens,
             project: ProjectName.of(state.folder)
         )
+    }
+
+    /// Codex repeats the plan with the limits after every request. In a
+    /// message these quotes are escaped, so talking about it never matches.
+    static let planPattern = #"\{"timestamp":"[^"]+".*"plan_type":"[a-z_]+""#
+
+    /// From a match of `planPattern`.
+    static func plan(in match: String) -> LoggedPlan? {
+        let parts = match.split(separator: "\"").map(String.init)
+        guard parts.count > 4, let date = UsageDate.parse(parts[3]), let plan = UsagePlan.chatGPT(planType: parts.last)
+        else { return nil }
+        return LoggedPlan(date: date, plan: plan)
     }
 
     /// Codex writes Fast as `priority` (older builds `fast`). Flex and

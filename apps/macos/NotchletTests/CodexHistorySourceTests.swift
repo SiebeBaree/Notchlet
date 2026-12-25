@@ -32,6 +32,34 @@ struct CodexHistorySourceTests {
         return lines.compactMap { CodexLogParser.parse(Data($0.utf8), state: &state) }
     }
 
+    /// With the real scanner. The thread of July is compressed the way
+    /// Codex does it, and its last request came without a plan.
+    @Test func plansComeFromPlainAndCompressedThreads() async throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: "codex-plans-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let july = try #require(Data(base64Encoded: """
+        KLUv/WA/AE0EALLIGxtgiduAe/xiUwuHRmMxSXpFEQPl32oORABYECfFe2+34aN47117bVtcYrUJVVryvLIS04utTdpqOdptON8KvI7e3LQksR5aP3lFtXWUO7qBYalZEfq8OqePTkBEACYeA+QwBGgEEESed0w1o2z1nwgAF1JRMpvScBKF5S0SOlV4DYpeBs4J
+        """))
+        try july.write(to: root.appending(path: "rollout-2026-07-12T10-00-00-a.jsonl.zst"))
+        let october = """
+        {"timestamp":"2026-10-09T10:00:00.000Z","type":"event_msg","payload":{"type":"token_count","rate_limits":{"limit_id":"codex","plan_type":"plus"}}}
+        {"timestamp":"2026-10-09T11:00:00.000Z","type":"response_item","payload":{"text":"\\"plan_type\\":\\"pro\\""}}
+
+        """
+        try Data(october.utf8).write(to: root.appending(path: "rollout-2026-10-09T10-00-00-b.jsonl"))
+
+        let plans = await CodexHistorySource(roots: [root]).plans().sorted { $0.date < $1.date }
+        #expect(plans == [
+            LoggedPlan(
+                date: TestSupport.date("2026-07-12T10:00:00Z"), plan: UsagePlan(name: "ChatGPT Pro", monthlyPrice: 100)
+            ),
+            LoggedPlan(
+                date: TestSupport.date("2026-10-09T10:00:00Z"), plan: UsagePlan(name: "ChatGPT Plus", monthlyPrice: 20)
+            ),
+        ])
+    }
+
     @Test func eachCallIsItsTurnDeltaWithCachedTokensSplitOut() {
         let events = events([
             Self.sessionMeta,

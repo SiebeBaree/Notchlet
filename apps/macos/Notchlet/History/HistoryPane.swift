@@ -15,6 +15,7 @@ struct HistoryPane: View {
     }
 
     let history: UsageHistory
+    let year: YourYear
     @Binding var scope: UsageHistory.Scope
 
     @AppStorage("historyGraph") private var graph: Graph = .activity
@@ -38,10 +39,19 @@ struct HistoryPane: View {
         let span = range.span(endingOn: today, calendar: calendar)
         let selected = ledger.summary(span)
         let macs = history.macs(scope, in: span)
+        let offeredYear = year.offeredYear
 
         VStack(alignment: .leading, spacing: 12) {
-            if providers.count > 1 {
-                ScopeChips(providers: providers, scope: $scope)
+            if providers.count > 1 || offeredYear != nil {
+                HStack(spacing: 0) {
+                    if providers.count > 1 {
+                        ScopeChips(providers: providers, scope: $scope)
+                    }
+                    Spacer(minLength: 4)
+                    if let offeredYear {
+                        HoverTextButton("Your \(String(offeredYear))") { year.open(offeredYear) }
+                    }
+                }
             }
             HStack(alignment: .top, spacing: 0) {
                 ForEach([UsageHistory.Range.today, .week, .month], id: \.self) { range in

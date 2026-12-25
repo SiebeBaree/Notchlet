@@ -8,11 +8,19 @@ nonisolated protocol UsageHistorySource: Sendable {
     func events(since: Date?) async throws -> [UsageEvent]
     var revision: UInt64? { get async }
     func discardEvents(before date: Date) async
+    /// For a CLI that logs which plan it ran on, in any order.
+    func plans() async -> [LoggedPlan]
+}
+
+nonisolated struct LoggedPlan: Equatable, Sendable {
+    let date: Date
+    let plan: UsagePlan
 }
 
 nonisolated extension UsageHistorySource {
     var revision: UInt64? { get async { nil } }
     func discardEvents(before date: Date) async {}
+    func plans() async -> [LoggedPlan] { [] }
 }
 
 /// One line of a JSONL log, with a per-file state carried between lines.

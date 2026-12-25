@@ -37,6 +37,9 @@ enum AnalyticsEvent {
     case agentWaitShown(provider: String, kind: String)
     /// "hover", "click", "focus" or "prompt".
     case agentWaitCleared(by: String)
+    /// "asked", "asked_last", "played", "finished", "copied" or "saved",
+    /// never a number of the year.
+    case yourYear(action: String)
 
     var name: String {
         switch self {
@@ -63,6 +66,7 @@ enum AnalyticsEvent {
         case .usageAlertFired: "usage_alert_fired"
         case .agentWaitShown: "agent_wait_shown"
         case .agentWaitCleared: "agent_wait_cleared"
+        case .yourYear: "your_year"
         }
     }
 
@@ -128,6 +132,8 @@ enum AnalyticsEvent {
             ["provider": provider, "kind": kind]
         case let .agentWaitCleared(by):
             ["by": by]
+        case let .yourYear(action):
+            ["action": action]
         }
     }
 }

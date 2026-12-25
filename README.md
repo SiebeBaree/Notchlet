@@ -79,6 +79,12 @@ Turn on Count my other Macs in settings on each of your Macs and the view adds t
 
 The share icon turns the historic view into a PNG. It leads with cost, tokens or your API cost as a multiple of your plan, over today, a week, a month or a year. Add bars or a calendar and the top models, then pick the notch look or the poster in one of three colors. Copy it, save it, share it or drag it out of the window.
 
+### Your 2026
+
+<img src="docs/your-2026.png" alt="The image at the end of Your 2026, with 4.1 billion tokens in liquid letters" width="640">
+
+On December 31 the notch asks to play your year. The show takes over the whole screen for a minute with your tokens, top model, projects, biggest day, longest streak and what you paid next to what the same tokens cost at API prices. It ends with an image to copy or save, without amounts or project names. Click Later and it asks once more on January 1. The historic view can play it through January. Apple silicon only.
+
 ### Settings
 
 <img src="docs/settings.png" alt="Settings inside the notch" width="440">

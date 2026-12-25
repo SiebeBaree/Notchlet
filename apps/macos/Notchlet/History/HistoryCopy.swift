@@ -61,6 +61,11 @@ nonisolated enum HistoryCopy {
         day.start(in: calendar).formatted(style(calendar).month(.abbreviated).year())
     }
 
+    /// "August".
+    static func monthName(_ day: DayKey, calendar: Calendar) -> String {
+        day.start(in: calendar).formatted(style(calendar).month(.wide))
+    }
+
     /// In the calendar's own time zone so midnight stays on its day.
     private static func style(_ calendar: Calendar) -> Date.FormatStyle {
         Date.FormatStyle(

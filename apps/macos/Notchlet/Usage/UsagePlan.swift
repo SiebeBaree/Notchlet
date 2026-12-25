@@ -34,12 +34,14 @@ nonisolated struct UsagePlan: Codable, Equatable, Sendable {
         }
     }
 
-    /// The `plan_type` in Codex's usage response. Go's price differs per
-    /// country, so it stays unpriced.
+    /// The `plan_type` in Codex's usage response. ChatGPT calls all three
+    /// Pro plans Pro. Go's price differs per country, so it stays unpriced.
     static func chatGPT(planType: String?) -> UsagePlan? {
         switch planType {
         case "plus": UsagePlan(name: "ChatGPT Plus", monthlyPrice: 20)
+        case "prolite": UsagePlan(name: "ChatGPT Pro", monthlyPrice: 100)
         case "pro": UsagePlan(name: "ChatGPT Pro", monthlyPrice: 200)
+        case "promax": UsagePlan(name: "ChatGPT Pro", monthlyPrice: 500)
         case "go": UsagePlan(name: "ChatGPT Go", monthlyPrice: nil)
         case "free": UsagePlan(name: "ChatGPT Free", monthlyPrice: nil)
         case "team": UsagePlan(name: "ChatGPT Team", monthlyPrice: nil)

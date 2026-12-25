@@ -340,6 +340,14 @@ final class UsageHistory {
 
     var today: DayKey { DayKey(.now, calendar: calendar) }
 
+    func loggedPlans() async -> [String: [LoggedPlan]] {
+        var plans: [String: [LoggedPlan]] = [:]
+        for provider in providersWithHistory {
+            plans[provider.id] = await provider.history?.plans()
+        }
+        return plans
+    }
+
     private func providerIDs(in scope: Scope) -> [String] {
         switch scope {
         case .all: providersWithHistory.map(\.id)

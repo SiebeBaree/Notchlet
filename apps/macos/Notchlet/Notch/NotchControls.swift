@@ -185,27 +185,34 @@ struct ToggleRow: View {
     }
 }
 
-/// The one action on an alert.
+/// The one action on an alert. `isMain` is the one to press where there
+/// are more.
 struct NotchPillButton: View {
     let title: String
+    let isMain: Bool
     let action: () -> Void
 
     @State private var isHovering = false
 
-    init(_ title: String, action: @escaping () -> Void) {
+    init(_ title: String, isMain: Bool = false, action: @escaping () -> Void) {
         self.title = title
+        self.isMain = isMain
         self.action = action
     }
+
+    private var isFilled: Bool { isMain || isHovering }
 
     var body: some View {
         Button(action: action) {
             Text(title)
                 .font(.system(size: 11.5, weight: .semibold))
-                .foregroundStyle(isHovering ? .black : .white)
+                .foregroundStyle(isFilled ? .black : .white)
                 .padding(.horizontal, 14)
                 .padding(.vertical, 6)
-                .background(isHovering ? .white.opacity(0.9) : .white.opacity(0.14), in: .capsule)
-                .overlay(Capsule().strokeBorder(.white.opacity(isHovering ? 0 : 0.18), lineWidth: 1))
+                .background(
+                    .white.opacity(isMain && isHovering ? 1 : isFilled ? 0.9 : 0.14), in: .capsule
+                )
+                .overlay(Capsule().strokeBorder(.white.opacity(isFilled ? 0 : 0.18), lineWidth: 1))
                 .contentShape(.capsule)
         }
         .buttonStyle(.plain)
