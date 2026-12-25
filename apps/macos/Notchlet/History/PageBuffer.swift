@@ -12,8 +12,8 @@ nonisolated struct PageBuffer {
     /// Bytes in use, from the start of `pages`.
     private(set) var count = 0
 
-    /// Shares the pages. One that is kept gets its own copy once the buffer
-    /// changes.
+    /// Shares the pages. Keeping one keeps all of them, and moves the buffer to
+    /// memory from `malloc` when it changes, so copy what outlives the read.
     subscript(range: Range<Int>) -> Data { pages[range] }
 
     /// Appends the next chunk of the file and returns its size, 0 at the end.

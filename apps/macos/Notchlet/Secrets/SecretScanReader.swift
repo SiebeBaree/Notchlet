@@ -142,13 +142,16 @@ actor SecretScanReader {
                 let position = fileOffset(buffer.count)
                 var searchedUntil = buffer.count
                 guard try buffer.read(from: handle, at: position, limit: size - position) > 0 else { break }
-                guard buffer.count - start <= Self.maxBytes else { throw CocoaError(.fileReadTooLarge) }
                 while !isFull, let newline = buffer.indexOfNewline(from: searchedUntil) {
                     try Task.checkCancellation()
                     lastRecord = end
                     end = newline + 1
                     lines += 1
                     searchedUntil = end
+                }
+                // Apart, since the CLI can still be writing the last one.
+                guard max(end - start, buffer.count - end) <= Self.maxBytes else {
+                    throw CocoaError(.fileReadTooLarge)
                 }
             }
             guard fileOffset(end) > committedOffset else {

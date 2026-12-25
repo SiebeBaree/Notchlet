@@ -79,14 +79,13 @@ nonisolated enum SecretGitCheck {
         var number = 0
         var line: Data?
         var folder: String?
-        try LineReader.forEachLine(in: URL(filePath: file), from: 0) { data in
+        try LineReader.forEachLine(in: URL(filePath: file), from: 0, limit: location.line) { data in
             number += 1
-            guard number <= location.line else { return }
             if marker.isIn(data), let record = try? JSONDecoder().decode(Record.self, from: data) {
                 folder = record.cwd ?? record.payload?.cwd ?? folder
             }
             if number == location.line {
-                line = data
+                line = data.subdata(in: data.startIndex ..< data.endIndex)
             }
         }
         return line.map { ($0, folder) }

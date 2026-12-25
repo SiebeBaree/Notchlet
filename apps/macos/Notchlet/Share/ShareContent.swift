@@ -97,8 +97,7 @@ nonisolated struct ShareContent: Equatable, Sendable {
         let todaySuffix = choices.period == .today ? " today" : ""
         let tokens = Stat(value: HistoryCopy.tokens(summary.tokens), label: "tokens")
         let requests = Stat(value: count(summary.requests), label: "requests")
-        let days = choices.period == .today ? [] : dayStats(ledger: ledger, span: facts.span, period: choices.period,
-                                                            calendar: calendar)
+        let days = choices.period == .today ? [] : dayStats(ledger: ledger, span: facts.span, period: choices.period)
         let headline: String
         let caption: String
         let stats: [Stat]
@@ -308,8 +307,7 @@ nonisolated struct ShareContent: Equatable, Sendable {
     private static func dayStats(
         ledger: UsageLedger,
         span: ClosedRange<DayKey>,
-        period: UsageHistory.Range,
-        calendar: Calendar
+        period: UsageHistory.Range
     ) -> [Stat] {
         let active = ledger.activeDays(span)
         let streak = ledger.longestStreak(span)

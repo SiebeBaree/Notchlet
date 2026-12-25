@@ -107,6 +107,20 @@ struct LogDirectoryReaderTests {
         #expect(kept.map { String(decoding: $0, as: UTF8.self) } == lines)
     }
 
+    @Test func stopsAtTheLimit() throws {
+        let directory = try temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let file = directory.appending(path: "limit.jsonl")
+        try Data("one\ntwo\nthree\n".utf8).write(to: file)
+
+        var seen: [String] = []
+        let offset = try LineReader.forEachLine(in: file, from: 0, limit: 2) {
+            seen.append(String(decoding: $0, as: UTF8.self))
+        }
+        #expect(seen == ["one", "two"])
+        #expect(offset == 8)
+    }
+
     @Test(arguments: [
         (#""type":"user""#, true), (#"{"type":"user"}"#, true), (#"{"type":"use"},{"type":"user""#, true),
         (#"{"type":"users"}"#, false), (#""type":"user"#, false), (":", false), ("", false),

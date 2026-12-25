@@ -155,29 +155,35 @@ actor LogDirectoryReader<Parser: LogLineParser> {
 
 /// Streams a file line by line from a byte offset. Hands back the offset just
 /// past the last newline, so a partial trailing line the CLI is still writing
-/// is left for the next read. Memory stays at the longest line.
+/// is left for the next read. Memory stays at the longest line. Copy a line to
+/// keep it, see `PageBuffer`.
 nonisolated enum LineReader {
     @discardableResult
-    static func forEachLine(in url: URL, from offset: UInt64, _ body: (Data) -> Void) throws -> UInt64 {
+    static func forEachLine(
+        in url: URL, from offset: UInt64, limit: Int = .max, _ body: (Data) -> Void
+    ) throws -> UInt64 {
         let handle = try FileHandle(forReadingFrom: url)
         defer { try? handle.close() }
 
         var consumed = offset
+        var left = limit
         var buffer = PageBuffer()
-        while true {
+        while left > 0 {
             var searchedUntil = buffer.count
-            guard try buffer.read(from: handle, at: consumed + UInt64(buffer.count)) > 0 else { return consumed }
+            guard try buffer.read(from: handle, at: consumed + UInt64(buffer.count)) > 0 else { break }
             try Task.checkCancellation()
             var lineStart = 0
-            while let newline = buffer.indexOfNewline(from: searchedUntil) {
+            while left > 0, let newline = buffer.indexOfNewline(from: searchedUntil) {
                 try Task.checkCancellation()
                 body(buffer[lineStart ..< newline])
                 lineStart = newline + 1
                 searchedUntil = lineStart
+                left -= 1
             }
             buffer.removeFirst(lineStart)
             consumed += UInt64(lineStart)
         }
+        return consumed
     }
 }
 
