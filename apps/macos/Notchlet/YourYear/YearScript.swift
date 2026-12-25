@@ -37,6 +37,8 @@ nonisolated struct YearScript {
         var splash = 0
         /// The size of the drop that falls out of the notch to set it off.
         var fallingDrop: Double?
+        /// Numbers it runs through at the end, faster and faster.
+        var race: [String] = []
         /// Only its last digit changes.
         var swapsLastDigit = false
         /// The arrow keys land on it.
@@ -50,6 +52,18 @@ nonisolated struct YearScript {
         }
 
         var end: Double { start + length }
+
+        /// How far the race is, from 0 to 1.
+        func raced(at time: Double) -> Double {
+            race.isEmpty ? 0 : clamp((time - end) / YearScript.raceLength(race.count) + 1)
+        }
+
+        /// The number of the race it is at, or its own word.
+        func word(at time: Double) -> String? {
+            // One more than there are, so the last one is seen before it melts.
+            let passed = min(race.count, Int(Double(race.count + 1) * pow(raced(at: time), 1.6)))
+            return passed > 0 ? race[passed - 1] : word
+        }
     }
 
     struct Sentence: Equatable {
@@ -88,11 +102,15 @@ nonisolated struct YearScript {
 
     /// Each word once, with the one it has to line up with.
     var words: [(text: String, like: String?)] {
-        var seen: Set<String> = []
-        return scenes.compactMap { scene in
-            guard let word = scene.word, seen.insert(word).inserted else { return nil }
-            return (word, scene.swapsLastDigit ? scenes.first { $0.name == .lastDay }?.word : nil)
+        let shown: [(text: String, like: String?)] = scenes.compactMap { scene in
+            scene.word.map { ($0, scene.swapsLastDigit ? scenes.first { $0.name == .lastDay }?.word : nil) }
         }
+        // The first digit stands still while the ones after it run.
+        let raced: [(text: String, like: String?)] = scenes.flatMap(\.race).map { number in
+            (number, String(number.prefix(1) + number.dropFirst().map { $0 == "." ? "." : "0" }))
+        }
+        var seen: Set<String> = []
+        return (shown + raced).filter { seen.insert($0.text).inserted }
     }
 
     init(_ facts: YearFacts, calendar: Calendar) {
@@ -102,18 +120,19 @@ nonisolated struct YearScript {
 
         add(Scene(name: .year, shape: .word(year), length: 2.86, change: 1, width: 1.52, y: 0.5, palette: .hot,
                   seed: 0.3, splash: 16))
-        let counts = Self.countUp(to: tokens.word)
+        let count = Self.countUp(to: tokens.word)
         let countLooks: [(palette: LiquidPalette, seed: Double, width: Double, change: Double)] = [
             (.blue, 1.1, 0.92, 0.62), (.aqua, 4.2, 1.08, 0.52), (.pink, 2.2, 1.26, 0.48),
         ]
-        for (index, count) in counts.enumerated() {
-            let look = countLooks[index]
-            add(Scene(name: .count, shape: .word(count), length: [0.65, 0.55, 0.5][index], change: look.change,
-                      width: look.width, palette: look.palette, seed: look.seed, splash: 7 + index, fallingDrop: 0.034,
-                      isStop: index == 0))
+        for (index, number) in count.steps.enumerated() {
+            let look = countLooks[index], race = index == 2 ? count.race : []
+            add(Scene(name: .count, shape: .word(number),
+                      length: [0.65, 0.55, 0.5][index] + (race.isEmpty ? 0 : Self.raceLength(race.count)),
+                      change: look.change, width: look.width, palette: look.palette, seed: look.seed,
+                      splash: 7 + index, fallingDrop: 0.034, race: race, isStop: index == 0))
         }
         add(Scene(name: .tokens, shape: .word(tokens.word), length: 3.2, change: 0.8, width: 1.52, y: 0.43,
-                  palette: .blue, seed: 1.1, splash: 10, fallingDrop: 0.034, isStop: counts.isEmpty))
+                  palette: .blue, seed: 1.1, splash: 10, fallingDrop: 0.034, isStop: count.steps.isEmpty))
         say(tokens.unit, after: 0.6, isWhite: true)
         if let model = facts.topModel {
             add(Scene(name: .model, shape: .word(model), length: 3.7, width: 1.6, y: 0.44, palette: .lime, seed: 2.4))
@@ -201,14 +220,26 @@ nonisolated struct YearScript {
         return (String(short.dropLast()), "\(unit) tokens")
     }
 
-    /// Up to three round numbers on the way: 1, 2 and 3 before 4.1, and 100
-    /// and 200 before 312.
-    static func countUp(to word: String) -> [String] {
-        guard let value = Double(word), value >= 1 else { return [] }
-        let step = Int(pow(10, floor(log10(value)))), below = Int(value) / step - 1
-        guard below > 0 else { return [] }
-        let count = min(below, 3)
-        return (1 ... count).map { String(Int((Double($0 * below) / Double(count)).rounded()) * step) }
+    /// 1, 2 and 3, then a race through what is left: every number up to 27
+    /// before 28.4, and bigger and bigger steps up to 311 before 312. Less
+    /// than 4 counts in tenths.
+    static func countUp(to word: String) -> (steps: [String], race: [String]) {
+        guard let value = Double(word) else { return ([], []) }
+        let isTenths = value < 4, last = (isTenths ? Int((value * 10).rounded()) : Int(value)) - 1
+        guard last >= 3 else { return ([], []) }
+        func text(_ number: Int) -> String {
+            isTenths ? "\(number / 10).\(number % 10)" : String(number)
+        }
+        let count = min(last - 3, 24), skipped = Double(last - 3 - count)
+        let race = (0 ..< count).map { index in
+            let part = Double(index + 1) / Double(count)
+            return text(4 + index + Int(skipped * part * part))
+        }
+        return ((1 ... 3).map(text), race)
+    }
+
+    static func raceLength(_ count: Int) -> Double {
+        0.3 + Double(count) / 30
     }
 
     /// Whole dollars.

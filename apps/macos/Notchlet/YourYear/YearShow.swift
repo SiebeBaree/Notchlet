@@ -94,17 +94,22 @@ nonisolated struct YearShow {
     private func place(_ scene: YearScript.Scene, time: Double, melted: Double = 0, grown: Double = 1)
         -> LiquidFrame.Word?
     {
-        scene.word.map { word in
+        scene.word(at: time).map { word in
             LiquidFrame.Word(
-                text: word, y: middle(scene.y) + 0.004 * sin(time * 1.1), width: scene.width * scale * grown,
+                text: word, y: middle(scene.y) + 0.004 * sin(time * 1.1), width: width(scene, at: time) * grown,
                 melted: melted
             )
         }
     }
 
+    /// A race makes it bigger on the way.
+    private func width(_ scene: YearScript.Scene, at time: Double) -> Double {
+        scene.width * scale * (1 + 0.2 * scene.raced(at: time))
+    }
+
     /// How thick a word is at most, so how much has to melt until it is gone.
-    private func depth(_ scene: YearScript.Scene) -> Double {
-        (scene.word.flatMap { words[$0]?.drops.map(\.z).max() } ?? 0) * scene.width * scale
+    private func depth(_ scene: YearScript.Scene, at time: Double) -> Double {
+        (scene.word(at: time).flatMap { words[$0]?.drops.map(\.z).max() } ?? 0) * width(scene, at: time)
     }
 
     private func settle(
@@ -128,9 +133,9 @@ nonisolated struct YearShow {
     private func circles(_ scene: YearScript.Scene, time: Double, pointer: SIMD3<Double>) -> [Ball] {
         let count = LiquidWord.dropCount, age = time - scene.start
         switch scene.shape {
-        case let .word(word):
-            let width = scene.width * scale
-            return (words[word]?.drops ?? []).map { drop in
+        case .word:
+            let width = width(scene, at: time)
+            return (scene.word(at: time).flatMap { words[$0]?.drops } ?? []).map { drop in
                 Ball(drop.x * width, middle(scene.y) + drop.y * width, drop.z * width)
             }
         case let .projects(projects):
@@ -164,7 +169,7 @@ nonisolated struct YearShow {
         let isGone = scene.shape == .gone, isWord = scene.word != nil
         if ramp(0.05, 0.42, change) < 0.84 {
             frame.leaving = place(
-                before, time: time, melted: depth(before) * 1.02 * ramp(0.02, 0.42, change),
+                before, time: time, melted: depth(before, at: time) * 1.02 * ramp(0.02, 0.42, change),
                 grown: 1 + 0.012 * before.length
             )
         }
@@ -172,7 +177,7 @@ nonisolated struct YearShow {
             // It arrives a little too full and settles.
             let full = 0.007 * sin(.pi * clamp((change - 0.72) / 0.28))
             frame.arriving = place(
-                scene, time: time, melted: depth(scene) * 1.02 * (1 - ramp(0.42, 0.86, change)) - full
+                scene, time: time, melted: depth(scene, at: time) * 1.02 * (1 - ramp(0.42, 0.86, change)) - full
             )
         }
         frame.goo = 0.0045 + 0.0085 * pow(sin(.pi * clamp(change * 1.05)), 2)
@@ -222,7 +227,7 @@ nonisolated struct YearShow {
             frame.arriving = place(scene, time: frame.time, grown: 1 + 0.002 * age)
             return
         }
-        let deep = depth(before) * 1.05, width = before.width * scale, swell = sin(.pi * change)
+        let deep = depth(before, at: frame.time) * 1.05, width = before.width * scale, swell = sin(.pi * change)
         frame.split = 0.213 * width
         if ramp(0, 0.55, change) < 0.9 {
             frame.leaving = place(before, time: frame.time, melted: deep * ramp(0, 0.55, change))
