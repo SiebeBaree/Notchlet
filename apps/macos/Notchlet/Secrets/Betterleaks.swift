@@ -61,6 +61,27 @@ nonisolated enum Betterleaks {
         }
     }
 
+    /// What a pattern of our own matches in the files, compressed ones
+    /// included. Not at background priority, since someone waits for it.
+    static func matches(of pattern: String, keyword: String, in urls: [URL]) async throws -> [String] {
+        guard let executable else { throw ScanError.unavailable }
+        let config = """
+        [[rules]]
+        id = "\(keyword)"
+        regex = '''\(pattern)'''
+        keywords = ["\(keyword)"]
+        """
+        var results: [String] = []
+        for paths in fileBatches(urls) {
+            let report = try await run(
+                executable, ["dir"] + paths + outputOptions, input: nil, background: false,
+                environment: ["BETTERLEAKS_CONFIG_TOML": config]
+            )
+            results += try matches(from: report).map(\.secret)
+        }
+        return results
+    }
+
     /// Stay below both Foundation's 4096-argument limit and macOS's
     /// argument byte limit, leaving room for options and the environment.
     static func fileBatches(_ urls: [URL]) -> [[String]] {
@@ -84,14 +105,15 @@ nonisolated enum Betterleaks {
         return batches
     }
 
+    private static let outputOptions = [
+        "--no-banner", "--exit-code", "0", "--log-level", "error",
+        "--report-format", "json", "--report-path", "-",
+        "--max-target-megabytes", String(maxFileMegabytes),
+        "--timeout", String(timeoutSeconds),
+    ]
+
     private static let options: [String] = {
-        var arguments = [
-            "--no-banner", "--exit-code", "0", "--log-level", "error",
-            "--report-format", "json", "--report-path", "-",
-            "--confidence", confidence,
-            "--max-target-megabytes", String(maxFileMegabytes),
-            "--timeout", String(timeoutSeconds),
-        ]
+        var arguments = outputOptions + ["--confidence", confidence]
         for rule in disabledRules {
             arguments += ["--disable-rule", rule]
         }
@@ -132,13 +154,17 @@ nonisolated enum Betterleaks {
     /// The working directory is a temporary one so a `.betterleaks.toml`
     /// or ignore file of the user's never changes the rules, and the
     /// environment is minimal for the same reason.
-    private static func run(_ executable: URL, _ arguments: [String], input: Data?) async throws -> Data {
+    private static func run(
+        _ executable: URL, _ arguments: [String], input: Data?, background: Bool = true,
+        environment: [String: String] = [:]
+    ) async throws -> Data {
+        let home = FileManager.default.homeDirectoryForCurrentUser.path
         let exit = try await ChildProcess.run(
             executable,
             arguments,
             input: input,
-            background: true,
-            environment: ["HOME": FileManager.default.homeDirectoryForCurrentUser.path, "GOMAXPROCS": "2"],
+            background: background,
+            environment: ["HOME": home, "GOMAXPROCS": "2"].merging(environment) { $1 },
             currentDirectory: FileManager.default.temporaryDirectory
         )
         guard exit.status == 0 else { throw ScanError.failed(status: exit.status) }

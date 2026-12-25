@@ -27,18 +27,21 @@ nonisolated struct CodexHistorySource: UsageHistorySource {
         try await reader.events(since: since)
     }
 
-    /// The last one of each thread, which is enough to tell the months
-    /// apart and only reads the end of every file.
+    /// Codex compresses a thread after about a week, and the scanner is the
+    /// one thing here that can open those. The newest threads of a month
+    /// say which plan it ended on.
     @concurrent
     func plans() async -> [LoggedPlan] {
-        LogFiles.list(under: roots, withExtension: "jsonl", modifiedSince: nil).compactMap { file in
-            guard let handle = try? FileHandle(forReadingFrom: file.url) else { return nil }
-            defer { try? handle.close() }
-            let tail = UInt64(LineReader.chunkSize)
-            guard (try? handle.seek(toOffset: file.size > tail ? file.size - tail : 0)) != nil,
-                  let data = try? handle.readToEnd() else { return nil }
-            return CodexLogParser.lastPlan(in: data)
+        let threads = ["jsonl", "zst"].flatMap {
+            LogFiles.list(under: roots, withExtension: $0, modifiedSince: nil).map(\.url)
         }
+        // rollout-2026-10-09T15-18-02-<id>.jsonl
+        let months = Dictionary(grouping: threads) { $0.lastPathComponent.prefix("rollout-2026-10".count) }
+        let newest = months.values.flatMap { threads in
+            threads.sorted { $0.lastPathComponent < $1.lastPathComponent }.suffix(5)
+        }
+        let matches = try? await Betterleaks.matches(of: CodexLogParser.planPattern, keyword: "plan_type", in: newest)
+        return (matches ?? []).compactMap(CodexLogParser.plan)
     }
 }
 
@@ -153,31 +156,16 @@ nonisolated enum CodexLogParser: LogLineParser {
         )
     }
 
-    /// Codex repeats the plan with the limits after every request.
-    static func lastPlan(in log: Data) -> LoggedPlan? {
-        struct Line: Decodable {
-            struct Payload: Decodable {
-                struct RateLimits: Decodable {
-                    var planType: String?
-                }
+    /// Codex repeats the plan with the limits after every request. In a
+    /// message these quotes are escaped, so talking about it never matches.
+    static let planPattern = #"\{"timestamp":"[^"]+".*"plan_type":"[a-z_]+""#
 
-                var rateLimits: RateLimits?
-            }
-
-            var timestamp: String
-            var payload: Payload
-        }
-
-        let marker = Data(#""plan_type":""#.utf8), decoder = JSONDecoder()
-        decoder.keyDecodingStrategy = .convertFromSnakeCase
-        for line in log.split(separator: UInt8(ascii: "\n")).reversed() where line.range(of: marker) != nil {
-            if let line = try? decoder.decode(Line.self, from: line), let date = UsageDate.parse(line.timestamp),
-               let plan = UsagePlan.chatGPT(planType: line.payload.rateLimits?.planType)
-            {
-                return LoggedPlan(date: date, plan: plan)
-            }
-        }
-        return nil
+    /// From a match of `planPattern`.
+    static func plan(in match: String) -> LoggedPlan? {
+        let parts = match.split(separator: "\"").map(String.init)
+        guard parts.count > 4, let date = UsageDate.parse(parts[3]), let plan = UsagePlan.chatGPT(planType: parts.last)
+        else { return nil }
+        return LoggedPlan(date: date, plan: plan)
     }
 
     /// Codex writes Fast as `priority` (older builds `fast`). Flex and
