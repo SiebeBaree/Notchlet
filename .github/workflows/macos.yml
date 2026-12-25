@@ -1,9 +1,8 @@
 name: macOS
 
+# Not on main: a PR is rebased before it merges, so main is code its PR already
+# tested, and testing it again means waiting for another Mac.
 on:
-  push:
-    branches: [main]
-    paths: ["apps/macos/**", ".github/workflows/macos.yml"]
   pull_request:
     paths: ["apps/macos/**", ".github/workflows/macos.yml"]
 
@@ -40,11 +39,14 @@ jobs:
 
   lint:
     name: SwiftFormat
-    runs-on: macos-26
+    # Linux, because GitHub runs short of Macs and linting doesn't need one.
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - name: Put Homebrew on the PATH
+        run: echo /home/linuxbrew/.linuxbrew/bin >> "$GITHUB_PATH"
       - name: Install SwiftFormat
         run: brew install swiftformat
       - name: Lint

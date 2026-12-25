@@ -8,7 +8,7 @@ Notchlet is a native macOS app that lives in the notch and shows how much of you
 - `apps/web` is the website. Next.js on pnpm. Read `apps/web/AGENTS.md` before changing it.
 - `docs/` holds the README's images.
 
-The two apps share no code or tooling, so the root has no workspace setup. Each has its own CI workflow that only runs when its folder changes.
+The two apps share no code or tooling, so the root has no workspace setup. Each has its own CI workflow that only runs on pull requests that change its folder.
 
 ## What makes it different
 
@@ -65,7 +65,7 @@ Siebe's words, which are the words for user-facing text, plans and PR descriptio
 Tagging releases the macOS app. CI archives, signs, notarizes, publishes the GitHub release with the DMG and deploys the Sparkle appcast. Nothing is built on a laptop.
 
 1. Move the `Unreleased` entries in `CHANGELOG.md` under the new version and make sure everything shipped is in them. After an update the notch shows the first sentence of each entry, so keep that sentence a short headline.
-2. Merge to `main` and wait for CI to be green.
+2. Rebase the PR on `main`, wait for its CI to be green and merge it. CI doesn't run again on `main`.
 3. Tag from `main`:
 
    ```sh
