@@ -245,9 +245,10 @@ struct YearQuestionTests {
         YearQuestion.next(after: TestSupport.date(date), memory: memory, calendar: calendar)
     }
 
-    @Test func asksOnTheLastDayAndOnceMoreOnTheFirst() {
-        #expect(due("2026-12-30T12:00:00Z") == nil)
-        #expect(due("2026-12-31T09:59:00Z") == nil)
+    @Test func asksFromTheLastDaysAndOnceMoreOnTheFirst() {
+        #expect(due("2026-12-28T12:00:00Z") == nil)
+        #expect(due("2026-12-29T09:59:00Z") == nil)
+        #expect(due("2026-12-29T10:00:00Z") == YearQuestion(year: 2026, isLast: false))
         #expect(due("2026-12-31T10:00:00Z") == YearQuestion(year: 2026, isLast: false))
         #expect(due("2027-01-01T10:00:00Z") == YearQuestion(year: 2026, isLast: true))
         #expect(due("2027-01-02T10:00:00Z") == nil)
@@ -255,6 +256,7 @@ struct YearQuestionTests {
 
     @Test func asksEachQuestionOnceAndNoneAfterPlaying() {
         let asked = YearQuestion.Memory(askedYear: 2026)
+        #expect(due("2026-12-29T15:00:00Z", asked) == nil)
         #expect(due("2026-12-31T15:00:00Z", asked) == nil)
         #expect(due("2027-01-01T15:00:00Z", asked) != nil)
         let done = YearQuestion.Memory(askedYear: 2026, doneYear: 2026)
@@ -263,15 +265,16 @@ struct YearQuestionTests {
     }
 
     @Test func knowsWhenToLookAgain() {
-        #expect(next("2026-09-01T00:00:00Z") == TestSupport.date("2026-12-31T10:00:00Z"))
+        #expect(next("2026-09-01T00:00:00Z") == TestSupport.date("2026-12-29T10:00:00Z"))
+        #expect(next("2026-12-30T08:00:00Z") == TestSupport.date("2026-12-30T10:00:00Z"))
         #expect(next("2026-12-31T11:00:00Z") == TestSupport.date("2026-12-31T11:00:00Z"))
         #expect(next("2026-12-31T11:00:00Z", .init(askedYear: 2026)) == TestSupport.date("2027-01-01T10:00:00Z"))
-        #expect(next("2027-01-01T11:00:00Z", .init(doneYear: 2026)) == TestSupport.date("2027-12-31T10:00:00Z"))
+        #expect(next("2027-01-01T11:00:00Z", .init(doneYear: 2026)) == TestSupport.date("2027-12-29T10:00:00Z"))
     }
 
     @Test func theHistoricViewOffersItThroughJanuary() {
-        #expect(YearQuestion.offeredYear(on: TestSupport.day("2026-12-30")) == nil)
-        #expect(YearQuestion.offeredYear(on: TestSupport.day("2026-12-31")) == 2026)
+        #expect(YearQuestion.offeredYear(on: TestSupport.day("2026-12-28")) == nil)
+        #expect(YearQuestion.offeredYear(on: TestSupport.day("2026-12-29")) == 2026)
         #expect(YearQuestion.offeredYear(on: TestSupport.day("2027-01-31")) == 2026)
         #expect(YearQuestion.offeredYear(on: TestSupport.day("2027-02-01")) == nil)
     }

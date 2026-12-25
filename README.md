@@ -83,7 +83,7 @@ The share icon turns the historic view into a PNG. It leads with cost, tokens or
 
 <img src="docs/your-2026.png" alt="The image at the end of Your 2026, with the word Sailor in liquid letters and 4.1 billion tokens in 2026" width="640">
 
-On December 31 the notch asks to play your year. The show takes over the whole screen for a minute and a half with your tokens, top model, projects, biggest day, longest streak, how many agents worked for you at once and what you paid next to what the same tokens cost at API prices. Then it counts how often you said please, thank you and fuck, and tells you what your agents call you. There are nine names, from Tokenmaxxer to Caveman. It ends with an image to copy or save, without amounts or project names. Click Later and it asks once more on January 1. The historic view can play it through January. Apple silicon only.
+From December 29 the notch asks to play your year. The show takes over the whole screen for a minute and a half with your tokens, top model, projects, biggest day, longest streak, how many agents worked for you at once and what you paid next to what the same tokens cost at API prices. Then it counts how often you said please, thank you and fuck, and tells you what your agents call you. There are nine names, from Tokenmaxxer to Caveman. It ends with an image to copy or save, without amounts or project names. Click Later and it asks once more on January 1. The historic view can play it through January. Apple silicon only.
 
 ### Settings
 

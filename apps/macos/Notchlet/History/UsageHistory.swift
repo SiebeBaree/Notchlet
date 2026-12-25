@@ -262,13 +262,22 @@ final class UsageHistory {
     /// Opening the historic view brings its next read forward without
     /// interrupting a scan already in progress.
     func ingestIfStale(now: Date = .now) {
-        guard let lastIngestAt else {
-            return
-        }
-        if now.timeIntervalSince(lastIngestAt) > Self.staleAge {
+        if isStale(at: now) {
             nextRefreshAt = now
             store.reschedule()
         }
+    }
+
+    /// For Your 2026, which must not say zero tokens an hour after the first.
+    func catchUp() async {
+        if isStale(at: .now) {
+            await ingestAll()
+        }
+    }
+
+    /// Not before the first read, which is on its way.
+    private func isStale(at now: Date) -> Bool {
+        lastIngestAt.map { now.timeIntervalSince($0) > Self.staleAge } ?? false
     }
 
     func ingestIfDue() async {
