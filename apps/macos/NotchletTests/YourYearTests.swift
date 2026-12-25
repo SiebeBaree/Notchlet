@@ -3,7 +3,7 @@ import Foundation
 import simd
 import Testing
 
-private let calendar: Calendar = {
+private nonisolated let calendar: Calendar = {
     var calendar = Calendar(identifier: .gregorian)
     calendar.timeZone = TimeZone(identifier: "UTC")!
     calendar.locale = Locale(identifier: "en_US")
@@ -183,10 +183,12 @@ struct YearQuestionTests {
     }
 }
 
-struct YearShowTests {
+/// Off the main actor. Drawing every frame takes a slow Mac seconds, and tests
+/// with a time limit wait for that actor.
+nonisolated struct YearShowTests {
     private static let full = YearFacts.sample
     private static let bare = YearFacts(
-        year: 2026, tokens: 640_000, topModel: nil, projects: [], biggestDay: TestSupport.day("2026-12-28"),
+        year: 2026, tokens: 640_000, topModel: nil, projects: [], biggestDay: DayKey(year: 2026, month: 12, day: 28),
         streak: nil, worth: nil, nextYearIsUntouched: false
     )
 
@@ -201,7 +203,7 @@ struct YearShowTests {
     }
 
     /// With Reduce Motion the show jumps from one to the next.
-    @Test func aStillOnlyHasTheSentencesOfItsScene() {
+    @MainActor @Test func aStillOnlyHasTheSentencesOfItsScene() {
         let show = show(Self.full), script = show.script
         let sentences = YearSentences(show: show, size: CGSize(width: 320, height: 208), scale: 1)
         for still in script.stills {
