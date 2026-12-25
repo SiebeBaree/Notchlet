@@ -114,19 +114,18 @@ struct UsageSnapshot: Codable, Equatable {
 }
 
 nonisolated enum UsageDate {
-    /// ISO 8601 with any fractional-second precision. `ISO8601DateFormatter`
-    /// refuses fractions unless they are exactly three digits, and Anthropic
-    /// sends six, so the fraction is stripped.
+    /// ISO 8601 with any fractional-second precision. Foundation refuses
+    /// fractions unless they are exactly three digits, and Anthropic sends
+    /// six, so the fraction is stripped.
     /// Runs once per log line during an ingest, hence no regular expression
-    /// and one shared formatter (documented thread-safe).
+    /// and no `ISO8601DateFormatter`, which takes forty times as long and
+    /// makes the files that are read side by side wait for each other.
     static func parse(_ string: String) -> Date? {
         var stripped = string
         if let dot = stripped.firstIndex(of: ".") {
             let fractionEnd = stripped[stripped.index(after: dot)...].firstIndex { !$0.isNumber } ?? stripped.endIndex
             stripped.removeSubrange(dot ..< fractionEnd)
         }
-        return formatter.date(from: stripped)
+        return try? Date(stripped, strategy: .iso8601)
     }
-
-    private nonisolated(unsafe) static let formatter = ISO8601DateFormatter()
 }

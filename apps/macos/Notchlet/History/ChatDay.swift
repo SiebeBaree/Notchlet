@@ -113,9 +113,11 @@ nonisolated struct ChatMessage: Equatable, Sendable {
         ChatMessage(date: date, kind: .stop, id: date.hashValue)
     }
 
+    private static let apologies = [LineMarker("orry"), LineMarker("pologi")]
+
     /// Whether a line of a log is worth decoding for `reply`.
     static func mayApologize(_ line: Data) -> Bool {
-        line.range(of: Data("orry".utf8)) != nil || line.range(of: Data("pologi".utf8)) != nil
+        apologies.contains { $0.isIn(line) }
     }
 
     private static func removing(_ pattern: NSRegularExpression?, from text: String) -> String {

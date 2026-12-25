@@ -95,6 +95,30 @@ struct LogDirectoryReaderTests {
         #expect(offset == UInt64(lines.joined(separator: "\n").utf8.count + 1))
     }
 
+    @Test func aLineThatIsKeptOutlivesTheBuffer() throws {
+        let directory = try temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let file = directory.appending(path: "kept.jsonl")
+        let lines = (0 ..< 8).map { String(repeating: "\($0)", count: PageBuffer.chunkSize / 3) }
+        try Data((lines.joined(separator: "\n") + "\n").utf8).write(to: file)
+
+        var kept: [Data] = []
+        try LineReader.forEachLine(in: file, from: 0) { kept.append($0) }
+        #expect(kept.map { String(decoding: $0, as: UTF8.self) } == lines)
+    }
+
+    @Test(arguments: [
+        (#""type":"user""#, true), (#"{"type":"user"}"#, true), (#"{"type":"use"},{"type":"user""#, true),
+        (#"{"type":"users"}"#, false), (#""type":"user"#, false), (":", false), ("", false),
+    ])
+    func markersAreFoundAnywhereInALine(line: String, isThere: Bool) {
+        let marker = LineMarker(#""type":"user""#)
+        #expect(marker.isIn(Data(line.utf8)) == isThere)
+        // Lines are slices, and what is around them is another line.
+        let log = Data((#""type":"user""# + line + #""type":"user""#).utf8)
+        #expect(marker.isIn(log.dropFirst(13).dropLast(13)) == isThere)
+    }
+
     @Test func leavesAPartialTrailingLineForTheNextRead() throws {
         let directory = try temporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }

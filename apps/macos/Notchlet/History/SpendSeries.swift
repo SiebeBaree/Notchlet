@@ -23,7 +23,7 @@ nonisolated struct SpendSeries: Equatable, Sendable {
     init(today: DayKey, calendar: Calendar, costs: [DayKey: Double], coverageStart: DayKey?, start: DayKey? = nil) {
         end = today
         let start = start ?? today.advanced(by: 1 - Self.days, calendar: calendar)
-        points = start.days(through: today, calendar: calendar).map { day in
+        points = start.days(through: today).map { day in
             let known = coverageStart.map { day >= $0 } ?? true
             return Point(day: day, cost: known ? costs[day] ?? 0 : nil)
         }

@@ -212,7 +212,11 @@ struct NotchView: View {
         let bottomRadius: CGFloat = isExpanded ? 20 : 10 + growth
         return ZStack(alignment: .top) {
             if isExpanded {
+                // One layer that moves as a whole. Without this every label and
+                // gauge in the view is moved and faded on its own each frame.
                 expandedContent
+                    .compositingGroup()
+                    .geometryGroup()
                     .transition(.opacity.combined(with: .move(edge: .top)))
             }
         }

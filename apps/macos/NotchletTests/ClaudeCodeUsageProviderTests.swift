@@ -41,6 +41,9 @@ struct ClaudeCodeUsageProviderTests {
         let date = try #require(UsageDate.parse("2026-08-29T09:50:00.003920+00:00"))
         let expected = try #require(ISO8601DateFormatter().date(from: "2026-08-29T09:50:00+00:00"))
         #expect(date == expected)
+        #expect(UsageDate.parse("2026-08-29T11:50:00+02:00") == expected)
+        #expect(UsageDate.parse("2026-08-29T09:50:00.999Z") == expected)
+        #expect(UsageDate.parse("2026-08-29T09:50:00") == nil)
     }
 
     @Test func skipsUnknownLimitKinds() throws {

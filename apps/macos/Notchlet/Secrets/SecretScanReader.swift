@@ -55,8 +55,9 @@ actor SecretScanReader {
 
     func next() throws -> SecretScanBatch? {
         var batch = SecretScanBatch()
+        var buffer = PageBuffer()
         var lineCount = 0
-        while index < urls.count, batch.data.count < targetBytes, batch.portions.count < 256 {
+        while index < urls.count, buffer.count < targetBytes, batch.portions.count < 256 {
             try Task.checkCancellation()
             let url = urls[index]
             if current == nil {
@@ -68,8 +69,7 @@ actor SecretScanReader {
                 }
             }
             guard let reader = current else { break }
-            if let part = try reader.read(targetBytes: targetBytes - batch.data.count) {
-                batch.data.append(part.data)
+            if let part = try reader.read(into: &buffer, targetBytes: targetBytes - buffer.count) {
                 batch.portions.append(.init(
                     url: url, lines: (lineCount + 1) ..< (lineCount + part.lines + 1),
                     firstLine: part.firstLine, checkpoint: part.checkpoint
@@ -81,27 +81,29 @@ actor SecretScanReader {
                 index += 1
             }
         }
+        batch.data = buffer[0 ..< buffer.count]
         return batch.portions.isEmpty ? nil : batch
     }
 
     private final class RecordReader {
         struct Part {
-            let data: Data
             let lines: Int
             let firstLine: Int
             let checkpoint: SecretFileCheckpoint
         }
 
+        /// Larger than any record a CLI writes.
+        private static let maxBytes = 256 * 1024 * 1024
+
         let handle: FileHandle
         let identity: String
         let size: UInt64
         let modified: Date
+        /// Where the next part starts: the last record of the part before.
         var offset: UInt64 = 0
-        var committedOffset: UInt64 = 0
+        /// Lines before `offset`.
         var line = 0
-        var context = Data()
-        var contextOffset: UInt64 = 0
-        var contextLine = 0
+        var committedOffset: UInt64 = 0
         var finished = false
 
         init(url: URL, checkpoint: SecretFileCheckpoint?) throws {
@@ -127,61 +129,45 @@ actor SecretScanReader {
 
         deinit { try? handle.close() }
 
-        func read(targetBytes: Int) throws -> Part? {
+        /// Appends whole records only, and nothing when none of them is new.
+        func read(into buffer: inout PageBuffer, targetBytes: Int) throws -> Part? {
             guard !finished else { return nil }
-            try handle.seek(toOffset: offset)
-            let firstLine = context.isEmpty ? line + 1 : contextLine + 1
-            var output = context
-            var lines = context.isEmpty ? 0 : 1
-            var buffer = Data()
-            var searchedUntil = 0
-            var position = offset
-            let previousOffset = committedOffset
+            let start = buffer.count
+            var lastRecord = start, end = start, lines = 0
+            func fileOffset(_ index: Int) -> UInt64 { offset + UInt64(index - start) }
+            var isFull: Bool { fileOffset(end) > committedOffset && end - start >= targetBytes }
 
-            while position < size {
+            while !isFull, fileOffset(buffer.count) < size {
                 try Task.checkCancellation()
-                let chunk = try handle
-                    .read(upToCount: Int(min(UInt64(LineReader.chunkSize), size - position))) ?? Data()
-                guard !chunk.isEmpty else { break }
-                position += UInt64(chunk.count)
-                buffer.append(chunk)
-                guard buffer.count <= 256 * 1024 * 1024 else { throw CocoaError(.fileReadTooLarge) }
-                var start = 0
-                while let newline = buffer.indexOfNewline(from: searchedUntil) {
+                let position = fileOffset(buffer.count)
+                var searchedUntil = buffer.count
+                guard try buffer.read(from: handle, at: position, limit: size - position) > 0 else { break }
+                guard buffer.count - start <= Self.maxBytes else { throw CocoaError(.fileReadTooLarge) }
+                while !isFull, let newline = buffer.indexOfNewline(from: searchedUntil) {
                     try Task.checkCancellation()
-                    let record = buffer.subdata(in: start ..< (newline + 1))
-                    contextOffset = offset
-                    contextLine = line
-                    context = record
-                    offset += UInt64(record.count)
-                    line += 1
-                    output.append(record)
-                    guard output.count <= 256 * 1024 * 1024 else { throw CocoaError(.fileReadTooLarge) }
+                    lastRecord = end
+                    end = newline + 1
                     lines += 1
-                    start = newline + 1
-                    searchedUntil = start
-                    if offset > previousOffset, output.count >= targetBytes {
-                        break
-                    }
-                }
-                searchedUntil = buffer.count - start
-                buffer.removeSubrange(0 ..< start)
-                if offset > previousOffset, output.count >= targetBytes {
-                    break
+                    searchedUntil = end
                 }
             }
-            guard offset > previousOffset else {
+            guard fileOffset(end) > committedOffset else {
+                buffer.removeAll(after: start)
                 finished = true
                 return nil
             }
+            buffer.removeAll(after: end)
+            let read = fileOffset(end), firstLine = line + 1
+            let context = (offset: fileOffset(lastRecord), line: line + lines - 1)
             let checkpoint = try SecretFileCheckpoint(
-                identity: identity, size: size, modified: modified, offset: offset, line: line,
-                contextOffset: contextOffset, contextLine: contextLine,
-                prefixHash: fingerprint(at: 0, count: min(4096, offset)),
-                tailHash: fingerprint(at: offset - min(4096, offset), count: min(4096, offset))
+                identity: identity, size: size, modified: modified, offset: read, line: line + lines,
+                contextOffset: context.offset, contextLine: context.line,
+                prefixHash: fingerprint(at: 0, count: min(4096, read)),
+                tailHash: fingerprint(at: read - min(4096, read), count: min(4096, read))
             )
-            committedOffset = offset
-            return Part(data: output, lines: lines, firstLine: firstLine, checkpoint: checkpoint)
+            (offset, line) = context
+            committedOffset = read
+            return Part(lines: lines, firstLine: firstLine, checkpoint: checkpoint)
         }
 
         private func fingerprint(at offset: UInt64, count: UInt64) throws -> String {

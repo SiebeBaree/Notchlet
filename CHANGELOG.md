@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Use far less memory and battery. Notchlet held on to the memory it needed to
+  read your logs, up to hundreds of megabytes, long after it was done. Now it
+  gives that back right away, also after a secret scan. Reading the logs takes
+  about a quarter of the work and opening the notch about half.
+
 ## 1.1.0
 
 - Watch your year from December 29. The notch asks to play Your 2026, which

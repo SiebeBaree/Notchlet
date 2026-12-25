@@ -70,7 +70,7 @@ nonisolated extension YearFacts {
             .mapValues { $0.reduce(0) { $0 + $1.tokens.total } }
         guard let biggest = totals.max(by: { ($0.value, $1.key) < ($1.value, $0.key) }) else { return nil }
 
-        let streak = ledger.longestStreak(days, calendar: calendar)
+        let streak = ledger.longestStreak(days)
         let agents = chats.map(\.agentsAtOnce).max() ?? 0, worth = Self.worth(ledger, days: days, plans: plans)
         self.init(
             year: year, tokens: totals.values.reduce(0, +), topModel: Self.topModel(ledger.models(days)),

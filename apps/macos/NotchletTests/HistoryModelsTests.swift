@@ -53,9 +53,16 @@ struct HistoryModelsTests {
         let day = DayKey(year: 2026, month: 3, day: 1)
         #expect(day.advanced(by: -1, calendar: utc).string == "2026-02-28")
         #expect(day.advanced(by: 31, calendar: utc).string == "2026-04-01")
-        #expect(day.days(through: day.advanced(by: 2, calendar: utc), calendar: utc).map(\.string)
+        #expect(day.days(through: day.advanced(by: 2, calendar: utc)).map(\.string)
             == ["2026-03-01", "2026-03-02", "2026-03-03"])
-        #expect(day.days(through: day.advanced(by: -1, calendar: utc), calendar: utc).isEmpty)
+        #expect(day.days(through: day.advanced(by: -1, calendar: utc)).isEmpty)
+    }
+
+    /// Over a leap year and into the next.
+    @Test func nextIsTheCalendarsNextDay() {
+        let first = DayKey(year: 2027, month: 12, day: 30)
+        let days = first.days(through: DayKey(year: 2029, month: 1, day: 2))
+        #expect(days == (0 ..< 370).map { first.advanced(by: $0, calendar: utc) })
     }
 
     @Test func dayKeyEncodesAsAString() throws {

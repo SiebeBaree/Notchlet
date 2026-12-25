@@ -111,7 +111,7 @@ struct SecretScanReaderTests {
         let directory = try directory()
         defer { try? FileManager.default.removeItem(at: directory) }
         let file = directory.appending(path: "long.jsonl")
-        let long = String(repeating: "x", count: LineReader.chunkSize * 5) + "\n"
+        let long = String(repeating: "x", count: PageBuffer.chunkSize * 5) + "\n"
         try Data((long + "tail\n").utf8).write(to: file)
         let reader = SecretScanReader(urls: [file], checkpoints: [:], targetBytes: 1024)
         let first = try #require(await reader.next())

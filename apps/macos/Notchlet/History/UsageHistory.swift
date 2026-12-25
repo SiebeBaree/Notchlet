@@ -74,7 +74,7 @@ nonisolated struct UsageLedger: Sendable {
         Set(rows.filter { days.contains($0.day) && $0.tokens.total > 0 }.map(\.day)).count
     }
 
-    func longestStreak(_ days: ClosedRange<DayKey>, calendar: Calendar) -> Int {
+    func longestStreak(_ days: ClosedRange<DayKey>) -> Int {
         let active = Set(rows.filter { days.contains($0.day) && $0.tokens.total > 0 }.map(\.day))
         var longest = 0
         var current = 0
@@ -82,7 +82,7 @@ nonisolated struct UsageLedger: Sendable {
         while day <= days.upperBound {
             current = active.contains(day) ? current + 1 : 0
             longest = max(longest, current)
-            day = day.advanced(by: 1, calendar: calendar)
+            day = day.next
         }
         return longest
     }

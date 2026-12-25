@@ -124,15 +124,11 @@ nonisolated enum CodexLogParser: LogLineParser {
     static var initialState: State { State() }
 
     private static let markers = [
-        Data(#""type":"token_count""#.utf8),
-        Data(#""type":"turn_context""#.utf8),
-        Data(#""type":"session_meta""#.utf8),
-        Data(#""type":"task_started""#.utf8),
-        Data(#""type":"thread_settings_applied""#.utf8),
-    ]
+        "token_count", "turn_context", "session_meta", "task_started", "thread_settings_applied",
+    ].map { LineMarker(#""type":"\#($0)""#) }
 
     static func parse(_ line: Data, state: inout State) -> UsageEvent? {
-        guard markers.contains(where: { line.range(of: $0) != nil }),
+        guard markers.contains(where: { $0.isIn(line) }),
               let record = try? JSONDecoder().decode(Line.self, from: line)
         else { return nil }
         switch record.type {
@@ -160,7 +156,7 @@ nonisolated enum CodexLogParser: LogLineParser {
     }
 
     private static let chatMarkers = ["UserMessage", "AgentMessage", "user_message", "agent_message", "turn_aborted"]
-        .map { Data(#""type":"\#($0)""#.utf8) }
+        .map { LineMarker(#""type":"\#($0)""#) }
 
     /// Every line `message` can use, with the ones that say whose thread it is.
     static let chatPattern = #"(?m)^\{"timestamp":"[^"]+".{0,300}"type":"(?:session_meta|task_started|turn_aborted"#
@@ -169,7 +165,7 @@ nonisolated enum CodexLogParser: LogLineParser {
     static func message(in line: Data, state: State) -> ChatMessage? {
         // Further on it is text that talks about one.
         let start = line.prefix(400)
-        guard state.isLive, state.isSubagent != true, chatMarkers.contains(where: { start.range(of: $0) != nil }),
+        guard state.isLive, state.isSubagent != true, chatMarkers.contains(where: { $0.isIn(start) }),
               let record = try? JSONDecoder().decode(ChatLine.self, from: line),
               let date = UsageDate.parse(record.timestamp)
         else { return nil }
