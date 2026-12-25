@@ -95,7 +95,7 @@ struct YearFactsTests {
 
     @Test func aPlanStopsCountingAfterTheMonthItWasLastSeen() throws {
         let log = plans([("2026-09-20", Self.claude, 100), ("2026-10-31", Self.claude, 100)])
-        let rows = ["2026-09-20", "2026-12-01"].map { Self.row($0, output: 10_000_000) }
+        let rows = [Self.row("2026-09-20", output: 10_000_000), Self.row("2026-12-01", output: 100_000)]
         let facts = try #require(yearFacts(rows, plans: log))
         let worth = try #require(facts.worth)
         #expect(worth.paid == 200)
@@ -105,13 +105,23 @@ struct YearFactsTests {
     @Test func aPlanWithoutAPriceStaysOutOfBothAmounts() throws {
         let rows = [
             Self.row("2026-12-01", output: 10_000_000),
-            Self.row("2026-12-01", provider: "codex", model: "gpt-5.5", output: 10_000_000),
+            Self.row("2026-12-01", provider: "codex", model: "gpt-5.5", output: 100_000),
         ]
         let log = plans([("2026-12-29", Self.claude, 100), ("2026-12-29", "codex", nil)])
         let facts = try #require(yearFacts(rows, plans: log))
         let worth = try #require(facts.worth)
         #expect(worth.paid == 100)
         #expect(abs(worth.atAPIPrices - 250) < 0.01)
+    }
+
+    @Test func noAmountsWhenAPlanBehindMuchOfTheUsageIsUnknown() throws {
+        let rows = [
+            Self.row("2026-12-01", output: 10_000_000),
+            Self.row("2026-12-01", provider: "codex", model: "gpt-5.5", output: 10_000_000),
+        ]
+        #expect(try #require(yearFacts(rows, plans: plans([("2026-12-29", "codex", 20)]))).worth == nil)
+        let both = plans([("2026-12-29", "codex", 20), ("2026-12-29", Self.claude, 200)])
+        #expect(try #require(yearFacts(rows, plans: both)).worth?.paid == 220)
     }
 
     @Test func gettingLessThanYouPaidIsNotMentioned() throws {
@@ -132,13 +142,31 @@ struct YearFactsTests {
         #expect(since <= TestSupport.day("2028-01-01"))
     }
 
-    @Test func aPlanIsSavedOnceAMonth() {
+    @Test func aPlanIsSavedOnceAMonth() throws {
         var log = PlanLog()
         let plan = UsagePlan(name: "Claude Pro", monthlyPrice: 20)
         let saves = ["2026-11-29", "2026-11-30", "2026-12-01"].map {
             log.note(plan, of: Self.claude, on: TestSupport.day($0))
         }
         #expect(saves == [true, false, true])
+        #expect(try JSONDecoder().decode(PlanLog.self, from: JSONEncoder().encode(log)) == log)
+    }
+
+    /// Upgraded in July, back in October, without a plan in November. The
+    /// threads of August are gone.
+    @Test func plansFromTheLogsFillTheMonthsNotchletDidNotSee() {
+        var log = plans([("2026-12-29", "codex", 20)])
+        let logged = [
+            ("2026-10-09", 20), ("2026-10-07", 100), ("2026-05-28", 20), ("2026-07-12", 100), ("2026-09-28", 100),
+            ("2026-11-23", nil), ("2026-12-10", 100),
+        ].map { day, price in
+            LoggedPlan(
+                date: TestSupport.date("\(day)T12:00:00Z"), plan: UsagePlan(name: "Plan", monthlyPrice: price)
+            )
+        }
+        log.fill(with: logged, of: "codex", calendar: calendar)
+        let prices = (4 ... 12).map { log.price(of: "codex", year: 2026, month: $0) }
+        #expect(prices == [20, 20, 20, 100, 100, 100, 20, nil, 20])
     }
 }
 

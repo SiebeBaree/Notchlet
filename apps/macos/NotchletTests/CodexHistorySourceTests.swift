@@ -32,6 +32,23 @@ struct CodexHistorySourceTests {
         return lines.compactMap { CodexLogParser.parse(Data($0.utf8), state: &state) }
     }
 
+    @Test func theLastPlanIsReadFromTheLimitsAfterARequest() {
+        func call(_ time: String, plan: String) -> String {
+            """
+            {"timestamp":"\(time)","type":"event_msg","payload":{"type":"token_count","info":null,"rate_limits":{"limit_id":"codex","primary":{"used_percent":2.0,"window_minutes":300,"resets_at":1792527413},"plan_type":\(plan)}}}
+            """
+        }
+        let quoted = #"{"timestamp":"2026-10-20T15:20:00.000Z","type":"response_item","payload":{"text":"\"plan_type\":\"pro\""}}"#
+        let log = [
+            call("2026-10-07T15:18:02.969Z", plan: #""prolite""#), call("2026-10-09T15:18:02.969Z", plan: #""plus""#),
+            call("2026-10-09T15:19:02.969Z", plan: "null"), quoted,
+        ].joined(separator: "\n")
+        let last = CodexLogParser.lastPlan(in: Data(log.utf8))
+        #expect(last?.plan == UsagePlan(name: "ChatGPT Plus", monthlyPrice: 20))
+        #expect(last?.date.timeIntervalSince(TestSupport.date("2026-10-09T15:18:02Z")) ?? 0 < 1)
+        #expect(CodexLogParser.lastPlan(in: Data(quoted.utf8)) == nil)
+    }
+
     @Test func eachCallIsItsTurnDeltaWithCachedTokensSplitOut() {
         let events = events([
             Self.sessionMeta,

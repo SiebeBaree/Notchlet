@@ -23,7 +23,7 @@ struct UsagePlanTests {
     @Test func codexPlanComesFromTheResponse() {
         let data = Data(#"{"plan_type": "plus", "rate_limit": null}"#.utf8)
         #expect(CodexUsageProvider().plan(from: data) == UsagePlan(name: "ChatGPT Plus", monthlyPrice: 20))
-        #expect(UsagePlan.chatGPT(planType: "pro")?.monthlyPrice == 200)
+        #expect(["prolite", "pro", "promax"].map { UsagePlan.chatGPT(planType: $0)?.monthlyPrice } == [100, 200, 500])
         #expect(UsagePlan.chatGPT(planType: "go")?.monthlyPrice == nil)
         #expect(UsagePlan.chatGPT(planType: "team")?.monthlyPrice == nil)
         #expect(CodexUsageProvider().plan(from: Data("{}".utf8)) == nil)

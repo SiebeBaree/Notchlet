@@ -101,6 +101,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let alerts = UsageAlerts()
         let placement = NotchPlacement()
         let year = YourYear(history: history, placement: placement)
+        // The schedule survives a relaunch, so the next fetch can be half an
+        // hour away.
+        for entry in store.entries {
+            entry.snapshot.map { year.note($0, of: entry.id) }
+        }
         store.nextBackgroundRefresh = { [weak history, weak scanner] in
             [history?.nextRefreshAt, scanner?.nextRefreshAt, updater.nextInstallAt, year.nextQuestionAt]
                 .compactMap(\.self).min()
@@ -119,9 +124,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             Analytics.beatIfNewDay()
         }
         store.snapshotObserver = { [alerts, waits] provider, previous, current in
-            if let plan = current.plan {
-                year.note(plan, of: provider.id)
-            }
+            year.note(current, of: provider.id)
             alerts.snapshotDidChange(
                 providerID: provider.id, previous: previous, current: current,
                 freed: waits.snapshotDidChange(providerID: provider.id, current: current)

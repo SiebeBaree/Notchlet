@@ -62,7 +62,8 @@ final class YourYear {
 
     /// The year the historic view has a button for.
     var offeredYear: Int? {
-        guard !cannotDraw, let year = YearQuestion.offeredYear(on: history.today),
+        // Before the first read the other Macs are missing.
+        guard !cannotDraw, history.lastIngestAt != nil, let year = YearQuestion.offeredYear(on: history.today),
               YearFacts.days(
                   of: year, ledger: history.ledger(.all), coverageStart: history.coverageStart(.all),
                   today: history.today, calendar: history.calendar
@@ -101,7 +102,7 @@ final class YourYear {
         guard stage == .closed, !isNotchBusy(), placement.isNotchShown(),
               UserPresence.idleSeconds < Self.retryDelay, history.lastIngestAt != nil
         else { return }
-        guard let facts = facts(question.year) else {
+        guard let facts = await facts(question.year) else {
             memory.doneYear = question.year
             return
         }
@@ -130,14 +131,19 @@ final class YourYear {
 
     /// Called with every fetch, so a change of plan is known from the month
     /// it happened.
-    func note(_ plan: UsagePlan, of providerID: String) {
-        if plans.note(plan, of: providerID, on: history.today) {
+    func note(_ snapshot: UsageSnapshot, of providerID: String) {
+        guard let plan = snapshot.plan else { return }
+        if plans.note(plan, of: providerID, on: DayKey(snapshot.fetchedAt, calendar: history.calendar)) {
             defaults.set(try? JSONEncoder().encode(plans), forKey: Self.plansKey)
         }
     }
 
-    private func facts(_ year: Int) -> YearFacts? {
-        YearFacts(
+    private func facts(_ year: Int) async -> YearFacts? {
+        var plans = plans
+        for (providerID, logged) in await history.loggedPlans() {
+            plans.fill(with: logged, of: providerID, calendar: history.calendar)
+        }
+        return YearFacts(
             year: year, ledger: history.ledger(.all), thisMac: history.thisMacLedger(.all),
             coverageStart: history.coverageStart(.all), plans: plans, today: history.today, calendar: history.calendar
         )
@@ -147,9 +153,9 @@ final class YourYear {
 
     /// From the historic view, which has no question to answer first.
     func open(_ year: Int) {
-        guard stage == .closed, let facts = facts(year) else { return }
+        guard stage == .closed else { return }
         Task {
-            if await prepare(facts) {
+            if let facts = await facts(year), await prepare(facts) {
                 play()
             }
         }
@@ -250,7 +256,7 @@ final class YourYear {
         /// there is too little of it.
         func showTestQuestion() {
             Task {
-                let facts = facts(history.today.year) ?? .sample
+                let facts = await facts(history.today.year) ?? .sample
                 guard stage == .closed, await prepare(facts) else { return }
                 showing?.isTest = true
                 ask(YearQuestion(year: facts.year, isLast: false))

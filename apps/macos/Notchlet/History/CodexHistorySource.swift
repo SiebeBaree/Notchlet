@@ -8,10 +8,12 @@ nonisolated struct CodexHistorySource: UsageHistorySource {
         FileManager.default.homeDirectoryForCurrentUser.appending(path: $0)
     }
 
+    private let roots: [URL]
     private let reader: LogDirectoryReader<CodexLogParser>
 
     /// A thread present under both roots keeps the live copy.
     init(roots: [URL] = Self.defaultRoots) {
+        self.roots = roots
         reader = LogDirectoryReader(roots: roots)
     }
 
@@ -23,6 +25,20 @@ nonisolated struct CodexHistorySource: UsageHistorySource {
 
     func events(since: Date?) async throws -> [UsageEvent] {
         try await reader.events(since: since)
+    }
+
+    /// The last one of each thread, which is enough to tell the months
+    /// apart and only reads the end of every file.
+    @concurrent
+    func plans() async -> [LoggedPlan] {
+        LogFiles.list(under: roots, withExtension: "jsonl", modifiedSince: nil).compactMap { file in
+            guard let handle = try? FileHandle(forReadingFrom: file.url) else { return nil }
+            defer { try? handle.close() }
+            let tail = UInt64(LineReader.chunkSize)
+            guard (try? handle.seek(toOffset: file.size > tail ? file.size - tail : 0)) != nil,
+                  let data = try? handle.readToEnd() else { return nil }
+            return CodexLogParser.lastPlan(in: data)
+        }
     }
 }
 
@@ -135,6 +151,33 @@ nonisolated enum CodexLogParser: LogLineParser {
             model: state.model.map { $0 + state.tierSuffix }, timestamp: timestamp, tokens: tokens,
             project: ProjectName.of(state.folder)
         )
+    }
+
+    /// Codex repeats the plan with the limits after every request.
+    static func lastPlan(in log: Data) -> LoggedPlan? {
+        struct Line: Decodable {
+            struct Payload: Decodable {
+                struct RateLimits: Decodable {
+                    var planType: String?
+                }
+
+                var rateLimits: RateLimits?
+            }
+
+            var timestamp: String
+            var payload: Payload
+        }
+
+        let marker = Data(#""plan_type":""#.utf8), decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        for line in log.split(separator: UInt8(ascii: "\n")).reversed() where line.range(of: marker) != nil {
+            if let line = try? decoder.decode(Line.self, from: line), let date = UsageDate.parse(line.timestamp),
+               let plan = UsagePlan.chatGPT(planType: line.payload.rateLimits?.planType)
+            {
+                return LoggedPlan(date: date, plan: plan)
+            }
+        }
+        return nil
     }
 
     /// Codex writes Fast as `priority` (older builds `fast`). Flex and

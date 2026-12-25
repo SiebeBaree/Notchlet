@@ -22,6 +22,8 @@ nonisolated struct YearFacts: Equatable, Sendable {
     static let minDays = 7
     static let minStreak = 5
     static let maxProjects = 4
+    /// How much of the usage the amounts can miss before they mislead.
+    static let maxLeftOut = 0.1
 
     let year: Int
     let tokens: Int
@@ -31,7 +33,8 @@ nonisolated struct YearFacts: Equatable, Sendable {
     let biggestDay: DayKey
     /// Nil when it is too short to mention.
     let streak: Int?
-    /// Nil when no plan has a list price, or when it cost more than it gave.
+    /// Nil when the plans behind the usage are not known well enough, or
+    /// when they cost more than they gave.
     let worth: Worth?
     /// No tokens in the year after it yet.
     let nextYearIsUntouched: Bool
@@ -96,22 +99,27 @@ nonisolated extension YearFacts {
     }
 
     /// Month by month, so a change of plan counts from the month it
-    /// happened. Months without a plan or on one without a list price stay
-    /// out of both amounts.
+    /// happened. Months on a plan without a list price stay out of both
+    /// amounts, and there are none at all when that leaves out too much.
     private static func worth(_ ledger: UsageLedger, days: ClosedRange<DayKey>, plans: PlanLog) -> Worth? {
-        var paid = 0.0, atAPIPrices = 0.0, since: DayKey?
+        var paid = 0.0, atAPIPrices = 0.0, leftOut = 0.0, since: DayKey?
         let rows = ledger.rows.filter { days.contains($0.day) && $0.tokens.total > 0 }
         for (providerID, rows) in Dictionary(grouping: rows, by: \.providerID) {
             guard let first = rows.map(\.day).min() else { continue }
             for month in first.month ... days.upperBound.month {
-                guard let price = plans.price(of: providerID, year: first.year, month: month) else { continue }
+                let cost = rows.filter { $0.day.month == month }.compactMap(ModelPrices.cost).reduce(0, +)
+                guard let price = plans.price(of: providerID, year: first.year, month: month) else {
+                    leftOut += cost
+                    continue
+                }
                 paid += price
-                atAPIPrices += rows.filter { $0.day.month == month }.compactMap(ModelPrices.cost).reduce(0, +)
+                atAPIPrices += cost
                 let start = max(first, DayKey(year: first.year, month: month, day: 1))
                 since = min(since ?? start, start)
             }
         }
-        guard let since, paid > 0, atAPIPrices > paid else { return nil }
+        guard let since, paid > 0, atAPIPrices > paid, leftOut <= maxLeftOut * (atAPIPrices + leftOut)
+        else { return nil }
         return Worth(paid: paid, atAPIPrices: atAPIPrices, since: since)
     }
 
@@ -130,44 +138,38 @@ nonisolated extension YearFacts {
     #endif
 }
 
-/// The list price of every provider's plan since Notchlet first saw it.
-/// Providers only report the plan of today, so this is the one place that
-/// remembers a change.
+/// The last plan every provider had in each month. Providers only report
+/// the plan of today, so this is what remembers a change.
 nonisolated struct PlanLog: Codable, Equatable, Sendable {
-    struct Entry: Codable, Equatable, Sendable {
-        let price: Double?
-        let firstSeen: DayKey
-        /// To the month.
-        var lastSeen: DayKey
-    }
-
-    private(set) var entries: [String: [Entry]] = [:]
+    /// By `month(_:)`.
+    private var plans: [String: [Int: UsagePlan]] = [:]
 
     /// Says whether there is something to save.
     mutating func note(_ plan: UsagePlan, of providerID: String, on day: DayKey) -> Bool {
-        var log = entries[providerID] ?? []
-        if let last = log.last, last.price == plan.monthlyPrice {
-            guard Self.month(last.lastSeen) < Self.month(day) else { return false }
-            log[log.count - 1].lastSeen = day
-        } else {
-            log.append(Entry(price: plan.monthlyPrice, firstSeen: day, lastSeen: day))
-        }
-        entries[providerID] = log
+        let month = Self.month(day.year, day.month)
+        guard plans[providerID]?[month] != plan else { return false }
+        plans[providerID, default: [:]][month] = plan
         return true
     }
 
-    /// What the plan cost that month, by the last one seen in it. A month
-    /// from before the log had the first plan it knows. One after the plan
-    /// was last seen had none, since nothing reports that a plan ended.
-    func price(of providerID: String, year: Int, month: Int) -> Double? {
-        let log = entries[providerID] ?? []
-        guard let entry = log.last(where: { Self.month($0.firstSeen) <= (year, month) }) ?? log.first,
-              (year, month) <= Self.month(entry.lastSeen)
-        else { return nil }
-        return entry.price
+    /// For the months Notchlet did not see itself.
+    mutating func fill(with logged: [LoggedPlan], of providerID: String, calendar: Calendar) {
+        var log = PlanLog()
+        for logged in logged.sorted(by: { $0.date < $1.date }) {
+            _ = log.note(logged.plan, of: providerID, on: DayKey(logged.date, calendar: calendar))
+        }
+        plans[providerID, default: [:]].merge(log.plans[providerID] ?? [:]) { mine, _ in mine }
     }
 
-    private static func month(_ day: DayKey) -> (year: Int, month: Int) {
-        (day.year, day.month)
+    /// An unknown month had the plan of the last known one before it, or of
+    /// the first one after it. One after the plan was last seen had none,
+    /// since nothing reports that a plan ended.
+    func price(of providerID: String, year: Int, month: Int) -> Double? {
+        let plans = plans[providerID] ?? [:], month = Self.month(year, month)
+        guard let last = plans.keys.max(), month <= last else { return nil }
+        let known = plans.keys.filter { $0 <= month }.max() ?? plans.keys.min()
+        return known.flatMap { plans[$0]?.monthlyPrice }
     }
+
+    private static func month(_ year: Int, _ month: Int) -> Int { year * 100 + month }
 }
