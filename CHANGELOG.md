@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.1.1
 
 - Use far less memory and battery. Notchlet held on to the memory it needed to
   read your logs, up to hundreds of megabytes, long after it was done. Now it
