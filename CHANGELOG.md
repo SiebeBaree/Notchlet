@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.1.0
 
 - Watch your year from December 29. The notch asks to play Your 2026, which
   takes over the whole screen with your tokens, top model, projects, biggest
