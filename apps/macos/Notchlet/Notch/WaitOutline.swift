@@ -71,6 +71,9 @@ struct WaitOutline: NSViewRepresentable {
             breathe.autoreverses = true
             breathe.repeatCount = .infinity
             breathe.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+            // It can go on for hours, and a fade this slow looks the same at
+            // a quarter of a 120 Hz display's rate.
+            breathe.preferredFrameRateRange = CAFrameRateRange(minimum: 15, maximum: 30, preferred: 30)
             shapeLayer.add(breathe, forKey: "breathe")
         }
     }

@@ -48,7 +48,8 @@ nonisolated struct ActivityGrid: Equatable, Sendable {
             by: -(daysIntoWeek + (requestedStart == nil ? (Self.weeks - 1) * 7 : 0)),
             calendar: calendar
         )
-        columnCount = (start.days(through: today, calendar: calendar).count + 6) / 7
+        let days = start.days(through: today)
+        columnCount = (days.count + 6) / 7
         self.start = start
         end = today
 
@@ -62,7 +63,7 @@ nonisolated struct ActivityGrid: Equatable, Sendable {
         var labels: [MonthLabel] = []
         var previousMonth: Int?
         var lastLabelColumn = -3
-        for (index, day) in start.days(through: today, calendar: calendar).enumerated() {
+        for (index, day) in days.enumerated() {
             let column = index / 7
             let row = index % 7
             let count = tokens[day] ?? 0

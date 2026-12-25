@@ -50,10 +50,10 @@ nonisolated struct AntigravityHistorySource: UsageHistorySource {
 nonisolated enum AntigravityLogParser: LogLineParser {
     static var initialState: Void { () }
 
-    private static let marker = Data(#""type":"PLANNER_RESPONSE""#.utf8)
+    private static let marker = LineMarker(#""type":"PLANNER_RESPONSE""#)
 
     static func parse(_ line: Data, state: inout Void) -> UsageEvent? {
-        guard line.range(of: marker) != nil,
+        guard marker.isIn(line),
               let step = try? JSONDecoder().decode(Step.self, from: line),
               let timestamp = UsageDate.parse(step.createdAt)
         else { return nil }

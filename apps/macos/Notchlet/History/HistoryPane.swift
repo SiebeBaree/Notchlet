@@ -30,12 +30,6 @@ struct HistoryPane: View {
         let today = history.today
         let ledger = history.ledger(scope)
         let coverageStart = history.coverageStart(scope)
-        let grid = ActivityGrid(
-            today: today, calendar: calendar,
-            tokens: ledger.byDay(today.advanced(by: -(ActivityGrid.weeks * 7), calendar: calendar) ... today)
-                .mapValues(\.summary.tokens),
-            coverageStart: coverageStart
-        )
         let span = range.span(endingOn: today, calendar: calendar)
         let selected = ledger.summary(span)
         let macs = history.macs(scope, in: span)
@@ -66,7 +60,7 @@ struct HistoryPane: View {
                 }
             }
             NotchRule()
-            graphSection(ledger: ledger, grid: grid, today: today, calendar: calendar, coverageStart: coverageStart)
+            graphSection(ledger: ledger, today: today, calendar: calendar, coverageStart: coverageStart)
             NotchRule()
             HStack(spacing: 10) {
                 HoverTextButton("Models", isActive: table == .models) { setTable(.models) }
@@ -108,7 +102,6 @@ struct HistoryPane: View {
     @ViewBuilder
     private func graphSection(
         ledger: UsageLedger,
-        grid: ActivityGrid,
         today: DayKey,
         calendar: Calendar,
         coverageStart: DayKey?
@@ -123,8 +116,17 @@ struct HistoryPane: View {
         }
         switch graph {
         case .activity:
-            ActivityHeatmap(grid: grid, days: ledger.byDay(grid.start ... today), calendar: calendar)
-                .zIndex(1)
+            let days = ledger.byDay(today.advanced(by: -(ActivityGrid.weeks * 7), calendar: calendar) ... today)
+            ActivityHeatmap(
+                grid: ActivityGrid(
+                    today: today, calendar: calendar,
+                    tokens: days.mapValues(\.summary.tokens),
+                    coverageStart: coverageStart
+                ),
+                days: days,
+                calendar: calendar
+            )
+            .zIndex(1)
         case .spend:
             let span = today.advanced(by: 1 - SpendSeries.days, calendar: calendar) ... today
             let days = ledger.byDay(span)

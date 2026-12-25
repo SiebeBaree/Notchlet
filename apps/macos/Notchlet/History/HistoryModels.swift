@@ -96,15 +96,21 @@ nonisolated struct DayKey: Hashable, Comparable, Sendable {
         return DayKey(date, calendar: calendar)
     }
 
-    /// Up to and including `other`.
-    func days(through other: DayKey, calendar: Calendar) -> [DayKey] {
-        var days: [DayKey] = []
-        var current = self
-        while current <= other {
-            days.append(current)
-            current = current.advanced(by: 1, calendar: calendar)
+    /// Without a `Calendar`, which is far slower and gets asked for a year of
+    /// days whenever the historic view is drawn.
+    var next: DayKey {
+        if day < Self.days(inMonth: month, year: year) {
+            DayKey(year: year, month: month, day: day + 1)
+        } else if month < 12 {
+            DayKey(year: year, month: month + 1, day: 1)
+        } else {
+            DayKey(year: year + 1, month: 1, day: 1)
         }
-        return days
+    }
+
+    /// Up to and including `other`.
+    func days(through other: DayKey) -> [DayKey] {
+        Array(sequence(first: self) { $0.next }.prefix { $0 <= other })
     }
 
     static func < (lhs: DayKey, rhs: DayKey) -> Bool {

@@ -153,48 +153,71 @@ actor LogDirectoryReader<Parser: LogLineParser> {
     }
 }
 
-/// Streams a file line by line from a byte offset in 256 KiB reads. Hands
-/// back the offset just past the last newline, so a partial trailing line
-/// the CLI is still writing is left for the next read.
+/// Streams a file line by line from a byte offset. Hands back the offset just
+/// past the last newline, so a partial trailing line the CLI is still writing
+/// is left for the next read. Memory stays at the longest line. Copy a line to
+/// keep it, see `PageBuffer`.
 nonisolated enum LineReader {
-    static let chunkSize = 256 * 1024
-
     @discardableResult
-    static func forEachLine(in url: URL, from offset: UInt64, _ body: (Data) -> Void) throws -> UInt64 {
+    static func forEachLine(
+        in url: URL, from offset: UInt64, limit: Int = .max, _ body: (Data) -> Void
+    ) throws -> UInt64 {
         let handle = try FileHandle(forReadingFrom: url)
         defer { try? handle.close() }
-        try handle.seek(toOffset: offset)
 
         var consumed = offset
-        var buffer = Data()
-        var searchedUntil = 0
-        while let chunk = try handle.read(upToCount: chunkSize), !chunk.isEmpty {
+        var left = limit
+        var buffer = PageBuffer()
+        while left > 0 {
+            var searchedUntil = buffer.count
+            guard try buffer.read(from: handle, at: consumed + UInt64(buffer.count)) > 0 else { break }
             try Task.checkCancellation()
-            buffer.append(chunk)
             var lineStart = 0
-            while let newline = buffer.indexOfNewline(from: searchedUntil) {
+            while left > 0, let newline = buffer.indexOfNewline(from: searchedUntil) {
                 try Task.checkCancellation()
-                body(buffer.subdata(in: lineStart ..< newline))
+                body(buffer[lineStart ..< newline])
                 lineStart = newline + 1
                 searchedUntil = lineStart
+                left -= 1
             }
-            searchedUntil = buffer.count - lineStart
-            buffer.removeSubrange(0 ..< lineStart)
+            buffer.removeFirst(lineStart)
             consumed += UInt64(lineStart)
         }
         return consumed
     }
 }
 
-nonisolated extension Data {
-    /// `memchr` rather than `firstIndex(of:)`: this runs over every byte of
-    /// every log, and the generic search is many times slower.
-    func indexOfNewline(from start: Int) -> Int? {
-        withUnsafeBytes { raw -> Int? in
-            guard let base = raw.baseAddress, start < raw.count,
-                  let found = memchr(base + start, Int32(UInt8(ascii: "\n")), raw.count - start)
-            else { return nil }
-            return UnsafeRawPointer(found) - base
+/// Text that tells whether a line is worth decoding. Looked for by its least
+/// common byte, which `memchr` skips to: `Data.range(of:)` takes up to ten
+/// times as long, and this runs over every byte of every log.
+nonisolated struct LineMarker: Sendable {
+    /// What logs are full of, most common first.
+    private static let common = Array(#"" etaonisrldcupmhf,\.gybwvk/0123456789:"#.utf8)
+
+    private let text: [UInt8]
+    private let rarest: Int
+
+    init(_ text: String) {
+        let text = Array(text.utf8)
+        self.text = text
+        let ranks = text.map { Self.common.firstIndex(of: $0) ?? Self.common.count }
+        rarest = ranks.firstIndex(of: ranks.max() ?? 0) ?? 0
+    }
+
+    func isIn(_ line: Data) -> Bool {
+        line.withUnsafeBytes { line in
+            text.withUnsafeBytes { text in
+                guard let base = line.baseAddress, let marker = text.baseAddress else { return false }
+                let end = line.count - text.count + rarest + 1
+                var start = rarest
+                while start < end, let found = memchr(base + start, Int32(text[rarest]), end - start) {
+                    if memcmp(found - rarest, marker, text.count) == 0 {
+                        return true
+                    }
+                    start = UnsafeRawPointer(found) - base + 1
+                }
+                return false
+            }
         }
     }
 }

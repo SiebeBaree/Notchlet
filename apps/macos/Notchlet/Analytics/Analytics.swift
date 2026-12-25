@@ -48,6 +48,8 @@ enum Analytics {
             let config = PostHogConfig(apiKey: apiKey, host: host)
             config.personProfiles = .never
             config.captureApplicationLifecycleEvents = false
+            // There are none.
+            config.preloadFeatureFlags = false
             // The SDK's flush timer fires whether or not anything is
             // queued; events are rare, so every five minutes rather than 30s.
             config.flushIntervalSeconds = 5 * 60

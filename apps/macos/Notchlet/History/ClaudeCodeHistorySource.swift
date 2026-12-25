@@ -57,10 +57,10 @@ nonisolated enum ClaudeCodeLogParser: LogLineParser {
     static var initialState: State { State() }
 
     /// Skips user lines and bookkeeping before any JSON is decoded.
-    private static let marker = Data("\"usage\":{".utf8)
+    private static let marker = LineMarker(#""usage":{"#)
 
     static func parse(_ line: Data, state: inout State) -> UsageEvent? {
-        guard line.range(of: marker) != nil, let record = try? JSONDecoder().decode(Line.self, from: line),
+        guard marker.isIn(line), let record = try? JSONDecoder().decode(Line.self, from: line),
               record.type == "assistant", let message = record.message, let usage = message.usage,
               message.model != "<synthetic>", let timestamp = UsageDate.parse(record.timestamp)
         else { return nil }
@@ -81,15 +81,16 @@ nonisolated enum ClaudeCodeLogParser: LogLineParser {
         )
     }
 
-    private static let userMarker = Data(#""type":"user""#.utf8)
+    private static let userMarker = LineMarker(#""type":"user""#)
+    private static let replyMarker = LineMarker(#""type":"assistant""#)
     /// A tool result is a user line too, and by far the biggest kind.
-    private static let toolResultMarker = Data(#""tool_use_id""#.utf8)
+    private static let toolResultMarker = LineMarker(#""tool_use_id""#)
 
     static func message(in line: Data, state: State) -> ChatMessage? {
-        let isUser = line.range(of: userMarker) != nil
-        guard isUser ? line.range(of: toolResultMarker) == nil : ChatMessage.mayApologize(line),
-              let record = try? JSONDecoder().decode(ChatLine.self, from: line),
-              let texts = record.message?.content.texts, let date = UsageDate.parse(record.timestamp)
+        guard userMarker.isIn(line) ? !toolResultMarker.isIn(line)
+            : replyMarker.isIn(line) && ChatMessage.mayApologize(line),
+            let record = try? JSONDecoder().decode(ChatLine.self, from: line),
+            let texts = record.message?.content.texts, let date = UsageDate.parse(record.timestamp)
         else { return nil }
         switch record.type {
         case "user" where record.isAutomatic: return .automatic(at: date)

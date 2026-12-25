@@ -72,43 +72,53 @@ struct ActivityHeatmap: View {
             let size = proxy.size
             let column = size.width / CGFloat(ActivityGrid.weeks)
             let top = column * GraphLayout.labelStripColumns
-            Canvas { context, _ in
-                Self.draw(grid, style: .pane, in: &context, column: column, top: top)
-                if let hovered {
-                    let gap = column * 0.22
-                    let rect = Self.rect(of: hovered, column: column, top: top, gap: gap).insetBy(dx: -1, dy: -1)
-                    context.stroke(
-                        Path(roundedRect: rect, cornerRadius: 2),
-                        with: .color(.white.opacity(0.85)),
-                        lineWidth: 1
-                    )
-                }
-            }
-            .onContinuousHover { phase in
-                switch phase {
-                case let .active(point):
-                    let cell = grid.cell(atColumn: Int(point.x / column), row: Int((point.y - top) / column))
-                    if cell != hovered {
-                        hovered = point.y >= top ? cell : nil
+            Cells(grid: grid, column: column, top: top)
+                .overlay {
+                    if let hovered {
+                        let rect = Self.rect(of: hovered, column: column, top: top, gap: column * 0.22)
+                        Path(roundedRect: rect.insetBy(dx: -1, dy: -1), cornerRadius: 2)
+                            .stroke(.white.opacity(0.85), lineWidth: 1)
                     }
-                case .ended:
-                    hovered = nil
                 }
-            }
-            .overlay(alignment: .topLeading) {
-                if let hovered {
-                    let rect = Self.rect(of: hovered, column: column, top: top, gap: 0)
-                    DayTooltip(
-                        day: hovered.day,
-                        usage: days[hovered.day],
-                        isUnknown: hovered.fill == .unknown,
-                        calendar: calendar
-                    )
-                    .offset(x: GraphLayout.tooltipX(for: rect.midX, width: size.width), y: rect.maxY + 4)
+                .onContinuousHover { phase in
+                    switch phase {
+                    case let .active(point):
+                        let cell = grid.cell(atColumn: Int(point.x / column), row: Int((point.y - top) / column))
+                        if cell != hovered {
+                            hovered = point.y >= top ? cell : nil
+                        }
+                    case .ended:
+                        hovered = nil
+                    }
                 }
-            }
+                .overlay(alignment: .topLeading) {
+                    if let hovered {
+                        let rect = Self.rect(of: hovered, column: column, top: top, gap: 0)
+                        DayTooltip(
+                            day: hovered.day,
+                            usage: days[hovered.day],
+                            isUnknown: hovered.fill == .unknown,
+                            calendar: calendar
+                        )
+                        .offset(x: GraphLayout.tooltipX(for: rect.midX, width: size.width), y: rect.maxY + 4)
+                    }
+                }
         }
         .aspectRatio(GraphLayout.aspectRatio, contentMode: .fit)
+    }
+
+    /// A view of its own, so that moving the pointer does not draw all of
+    /// them again for every cell it crosses.
+    private struct Cells: View {
+        let grid: ActivityGrid
+        let column: CGFloat
+        let top: CGFloat
+
+        var body: some View {
+            Canvas { context, _ in
+                ActivityHeatmap.draw(grid, style: .pane, in: &context, column: column, top: top)
+            }
+        }
     }
 
     static func draw(
@@ -158,39 +168,43 @@ struct SpendChart: View {
         GeometryReader { proxy in
             let size = proxy.size
             let plot = CGRect(x: 0, y: 4, width: size.width, height: size.height - 4 - Self.axisHeight)
-            Canvas { context, _ in
-                Self.draw(series, style: .pane, calendar: calendar, in: &context, plot: plot, size: size)
-                if let hoveredIndex, let cost = series.points[hoveredIndex].cost {
-                    let at = CGPoint(
-                        x: Self.x(hoveredIndex, count: series.points.count, in: plot),
-                        y: y(cost, in: plot)
-                    )
-                    var hairline = Path()
-                    hairline.move(to: CGPoint(x: at.x, y: plot.minY))
-                    hairline.addLine(to: CGPoint(x: at.x, y: plot.maxY))
-                    context.stroke(hairline, with: .color(.white.opacity(0.25)), lineWidth: 1)
-                    context.fill(
-                        Path(ellipseIn: CGRect(x: at.x - 3, y: at.y - 3, width: 6, height: 6)),
-                        with: .color(.white)
-                    )
-                }
-            }
-            .onContinuousHover { phase in
-                switch phase {
-                case let .active(point):
-                    let count = series.points.count
-                    let index = min(max(Int((point.x / size.width * CGFloat(count - 1)).rounded()), 0), count - 1)
-                    if index != hoveredIndex {
-                        hoveredIndex = index
+            Line(series: series, calendar: calendar, plot: plot, size: size)
+                .overlay {
+                    if let hoveredIndex, let cost = series.points[hoveredIndex].cost {
+                        let at = CGPoint(
+                            x: Self.x(hoveredIndex, count: series.points.count, in: plot),
+                            y: y(cost, in: plot)
+                        )
+                        Path { hairline in
+                            hairline.move(to: CGPoint(x: at.x, y: plot.minY))
+                            hairline.addLine(to: CGPoint(x: at.x, y: plot.maxY))
+                        }
+                        .stroke(.white.opacity(0.25), lineWidth: 1)
+                        Path(ellipseIn: CGRect(x: at.x - 3, y: at.y - 3, width: 6, height: 6))
+                            .fill(.white)
                     }
-                case .ended:
-                    hoveredIndex = nil
                 }
-            }
-            .overlay(alignment: .topLeading) {
-                if let hoveredIndex {
-                    let point = series.points[hoveredIndex]
-                    DayTooltip(day: point.day, usage: days[point.day], isUnknown: point.cost == nil, calendar: calendar)
+                .onContinuousHover { phase in
+                    switch phase {
+                    case let .active(point):
+                        let count = series.points.count
+                        let index = min(max(Int((point.x / size.width * CGFloat(count - 1)).rounded()), 0), count - 1)
+                        if index != hoveredIndex {
+                            hoveredIndex = index
+                        }
+                    case .ended:
+                        hoveredIndex = nil
+                    }
+                }
+                .overlay(alignment: .topLeading) {
+                    if let hoveredIndex {
+                        let point = series.points[hoveredIndex]
+                        DayTooltip(
+                            day: point.day,
+                            usage: days[point.day],
+                            isUnknown: point.cost == nil,
+                            calendar: calendar
+                        )
                         .offset(
                             x: GraphLayout.tooltipX(
                                 for: Self.x(hoveredIndex, count: series.points.count, in: plot),
@@ -198,10 +212,24 @@ struct SpendChart: View {
                             ),
                             y: plot.maxY + 2
                         )
+                    }
                 }
-            }
         }
         .aspectRatio(GraphLayout.aspectRatio, contentMode: .fit)
+    }
+
+    /// Apart for the same reason as the heatmap's cells.
+    private struct Line: View {
+        let series: SpendSeries
+        let calendar: Calendar
+        let plot: CGRect
+        let size: CGSize
+
+        var body: some View {
+            Canvas { context, _ in
+                SpendChart.draw(series, style: .pane, calendar: calendar, in: &context, plot: plot, size: size)
+            }
+        }
     }
 
     /// Shared with the share card.

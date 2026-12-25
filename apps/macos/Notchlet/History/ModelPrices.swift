@@ -1,4 +1,5 @@
 import Foundation
+import os
 
 /// Dollars per million tokens at API list price: a value, never a bill.
 nonisolated struct ModelPrice: Hashable, Sendable {
@@ -70,6 +71,19 @@ nonisolated enum ModelPrices {
     /// `anthropic/claude-sonnet-4-5-20250929[1m]` becomes
     /// `claude-sonnet-4-5`.
     static func normalize(_ model: String) -> String {
+        if let name = normalized.withLock({ $0[model] }) {
+            return name
+        }
+        let name = stripped(model)
+        normalized.withLock { $0[model] = name }
+        return name
+    }
+
+    /// The historic view prices every row a few times over whenever it is
+    /// drawn, and those rows share a handful of models.
+    private static let normalized = OSAllocatedUnfairLock<[String: String]>(initialState: [:])
+
+    private static func stripped(_ model: String) -> String {
         var name = model.lowercased().trimmingCharacters(in: .whitespaces)
         for prefix in ["anthropic/", "openai/", "google/", "anthropic."] where name.hasPrefix(prefix) {
             name.removeFirst(prefix.count)

@@ -97,8 +97,7 @@ nonisolated struct ShareContent: Equatable, Sendable {
         let todaySuffix = choices.period == .today ? " today" : ""
         let tokens = Stat(value: HistoryCopy.tokens(summary.tokens), label: "tokens")
         let requests = Stat(value: count(summary.requests), label: "requests")
-        let days = choices.period == .today ? [] : dayStats(ledger: ledger, span: facts.span, period: choices.period,
-                                                            calendar: calendar)
+        let days = choices.period == .today ? [] : dayStats(ledger: ledger, span: facts.span, period: choices.period)
         let headline: String
         let caption: String
         let stats: [Stat]
@@ -191,7 +190,7 @@ nonisolated struct ShareContent: Equatable, Sendable {
             selected = choices.period.span(endingOn: today, calendar: calendar)
             span = min(today, max(selected.lowerBound, coverageStart ?? selected.lowerBound)) ... today
             summary = ledger.summary(span)
-            days = span.lowerBound.days(through: today, calendar: calendar).count
+            days = span.lowerBound.days(through: today).count
             lead = choices.effectiveLead(hasCost: summary.cost != nil, hasPlanPrice: (planPrice ?? 0) > 0)
             chart = choices.effectiveChart(days: days)
             weekly = choices.period == .year && days > 30
@@ -239,7 +238,7 @@ nonisolated struct ShareContent: Equatable, Sendable {
     /// Days, or weeks starting on the calendar's first weekday with the
     /// first and last cut to the span.
     static func groups(of span: ClosedRange<DayKey>, weekly: Bool, calendar: Calendar) -> [ClosedRange<DayKey>] {
-        let dates = span.lowerBound.days(through: span.upperBound, calendar: calendar)
+        let dates = span.lowerBound.days(through: span.upperBound)
         guard weekly else { return dates.map { $0 ... $0 } }
         var groups: [ClosedRange<DayKey>] = []
         var start = span.lowerBound
@@ -308,15 +307,14 @@ nonisolated struct ShareContent: Equatable, Sendable {
     private static func dayStats(
         ledger: UsageLedger,
         span: ClosedRange<DayKey>,
-        period: UsageHistory.Range,
-        calendar: Calendar
+        period: UsageHistory.Range
     ) -> [Stat] {
         let active = ledger.activeDays(span)
-        let streak = ledger.longestStreak(span, calendar: calendar)
+        let streak = ledger.longestStreak(span)
         return [
             Stat(
                 value: period == .year ? count(active) :
-                    "\(active) of \(span.lowerBound.days(through: span.upperBound, calendar: calendar).count)",
+                    "\(active) of \(span.lowerBound.days(through: span.upperBound).count)",
                 label: "days active"
             ),
             Stat(value: streak == 1 ? "1 day" : "\(streak) days", label: "longest streak"),
