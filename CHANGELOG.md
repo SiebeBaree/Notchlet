@@ -5,8 +5,8 @@
 - Watch your year from December 29. The notch asks to play Your 2026, which
   takes over the whole screen with your tokens, top model, projects, biggest
   day and what your plans were worth. It ends with an image to share. Click
-  Later and it asks once more on January 1. The historic view can play it all
-  through January. It needs a Mac with Apple silicon.
+  Later and it asks once more in January. The historic view can play it until
+  the end of that month. It needs a Mac with Apple silicon.
 - Find out what your agents call you. Your 2026 also counts how often you said
   please and thank you, how often you swore and how many agents worked for you
   at once. Then you get one of nine names, like Sailor or Night Owl. The

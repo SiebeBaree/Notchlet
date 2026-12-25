@@ -245,13 +245,14 @@ struct YearQuestionTests {
         YearQuestion.next(after: TestSupport.date(date), memory: memory, calendar: calendar)
     }
 
-    @Test func asksFromTheLastDaysAndOnceMoreOnTheFirst() {
+    @Test func asksFromTheLastDaysAndOnceMoreInJanuary() {
         #expect(due("2026-12-28T12:00:00Z") == nil)
         #expect(due("2026-12-29T09:59:00Z") == nil)
         #expect(due("2026-12-29T10:00:00Z") == YearQuestion(year: 2026, isLast: false))
         #expect(due("2026-12-31T10:00:00Z") == YearQuestion(year: 2026, isLast: false))
         #expect(due("2027-01-01T10:00:00Z") == YearQuestion(year: 2026, isLast: true))
-        #expect(due("2027-01-02T10:00:00Z") == nil)
+        #expect(due("2027-01-31T10:00:00Z") == YearQuestion(year: 2026, isLast: true))
+        #expect(due("2027-02-01T10:00:00Z") == nil)
     }
 
     @Test func asksEachQuestionOnceAndNoneAfterPlaying() {
@@ -260,7 +261,7 @@ struct YearQuestionTests {
         #expect(due("2026-12-31T15:00:00Z", asked) == nil)
         #expect(due("2027-01-01T15:00:00Z", asked) != nil)
         let done = YearQuestion.Memory(askedYear: 2026, doneYear: 2026)
-        #expect(due("2027-01-01T15:00:00Z", done) == nil)
+        #expect(due("2027-01-20T15:00:00Z", done) == nil)
         #expect(due("2027-12-31T15:00:00Z", done) == YearQuestion(year: 2027, isLast: false))
     }
 
@@ -269,6 +270,7 @@ struct YearQuestionTests {
         #expect(next("2026-12-30T08:00:00Z") == TestSupport.date("2026-12-30T10:00:00Z"))
         #expect(next("2026-12-31T11:00:00Z") == TestSupport.date("2026-12-31T11:00:00Z"))
         #expect(next("2026-12-31T11:00:00Z", .init(askedYear: 2026)) == TestSupport.date("2027-01-01T10:00:00Z"))
+        #expect(next("2027-01-20T08:00:00Z") == TestSupport.date("2027-01-20T10:00:00Z"))
         #expect(next("2027-01-01T11:00:00Z", .init(doneYear: 2026)) == TestSupport.date("2027-12-29T10:00:00Z"))
     }
 

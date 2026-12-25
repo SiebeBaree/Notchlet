@@ -103,7 +103,7 @@ final class YourYear {
               UserPresence.idleSeconds < Self.retryDelay, history.lastIngestAt != nil
         else { return }
         guard let facts = await facts(question.year) else {
-            // On January 1 there can be enough of it.
+            // In January there can be enough of it.
             remember(question)
             return
         }
