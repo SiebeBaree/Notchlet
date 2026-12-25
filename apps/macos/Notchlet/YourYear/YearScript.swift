@@ -4,8 +4,9 @@ import Foundation
 /// A scene the year has nothing for is not in it.
 nonisolated struct YearScript {
     enum Name: String {
-        case drop, year, count, tokens, model, projects, biggestDay, row, streak
-        case paid, atAPIPrices, multiple, lastDay, newYear, zero, thanks, gone
+        case drop, year, count, tokens, model, projects, biggestDay, row, streak, agents
+        case paid, atAPIPrices, multiple, please, thankYou, swear, ball, profile
+        case lastDay, newYear, zero, thanks, gone
     }
 
     enum Shape: Equatable {
@@ -14,6 +15,8 @@ nonisolated struct YearScript {
         case word(String)
         /// A drop per project, sized by its share.
         case projects([YearFacts.Project])
+        /// One drop, to read a name from.
+        case ball
         /// A bead per day.
         case beads(Int)
         /// Back into the notch.
@@ -33,7 +36,7 @@ nonisolated struct YearScript {
         var palette = LiquidPalette.hot
         var seed = 0.0
         var material = LiquidMaterial.ink
-        var light = LiquidFrame.Light(1.74, 0.8)
+        var light = YearScript.brightLight
         var splash = 0
         /// The size of the drop that falls out of the notch to set it off.
         var fallingDrop: Double?
@@ -63,6 +66,7 @@ nonisolated struct YearScript {
     }
 
     private static let darkLight = LiquidFrame.Light(1.75, 0.3)
+    private static let brightLight = LiquidFrame.Light(1.74, 0.8)
     /// When the first drop bursts into the year.
     static let burst = 1.84
     /// Nothing may touch the drop before this.
@@ -134,6 +138,12 @@ nonisolated struct YearScript {
                       palette: .aqua, seed: 5.1, splash: 10, isStop: false))
             say("days in a row", after: 0.8)
         }
+        if let agents = facts.agentsAtOnce {
+            // A splash for every one of them, as far as there is room.
+            add(Scene(name: .agents, shape: .word(String(agents)), length: 3.7, change: 1, width: 1.5, y: 0.43,
+                      palette: .violet, seed: 2.2, splash: min(agents, 26), fallingDrop: 0.075))
+            say("agents worked for you at once", after: 0.9, isWhite: true)
+        }
         if let worth = facts.worth {
             add(Scene(name: .paid, shape: .word(Self.dollars(worth.paid)), length: 3.4, width: 0.86, y: 0.45,
                       palette: .ice, seed: 1.9))
@@ -146,6 +156,22 @@ nonisolated struct YearScript {
             add(Scene(name: .multiple, shape: .word(worth.multiple), length: 3.6, change: 0.95, width: 1.42, y: 0.44,
                       palette: .gold, seed: 1.2, splash: 20, fallingDrop: 0.075))
             say("your money's worth", after: 0.9)
+        }
+        for word in facts.words {
+            add(Self.scene(for: word, please: facts.words.first { $0.word == .please }?.count ?? 0))
+            say("You said it \(Self.times(word.count))", after: 0.75, isWhite: ChatWord.swears.contains(word.word))
+        }
+        if let profile = facts.profile {
+            add(Scene(name: .ball, shape: .ball, length: 2.9, y: 0.42, palette: .night, seed: 0.9, material: .chrome,
+                      light: Self.darkLight))
+            say("Your agents call you the", after: 0.8, isWhite: true)
+            let look = profile.look, lines = profile.lines
+            add(Scene(name: .profile, shape: .word(profile.name), length: lines.count > 1 ? 5.6 : 4.4, change: 0.95,
+                      width: look.width, y: 0.41, palette: look.palette, seed: 1.2, material: look.material,
+                      light: look.isDark ? Self.darkLight : Self.brightLight, splash: 26, fallingDrop: 0.075))
+            for (row, line) in lines.enumerated() {
+                say(line, after: 1 + 1.7 * Double(row), row: row, isWhite: look.isDark)
+            }
         }
         add(night(.lastDay, year, length: 2.6))
         var turn = night(.newYear, nextYear, length: 7.7)
@@ -171,6 +197,21 @@ nonisolated struct YearScript {
                   seed: 0.3, splash: 20, fallingDrop: 0.075))
         say("for using Notchlet", after: 1.05)
         add(Scene(name: .gone, shape: .gone, length: 1.7, change: 1.2, isStop: false))
+    }
+
+    private static func scene(for said: YearFacts.Word, please: Int) -> Scene {
+        switch said.word {
+        case .please:
+            Scene(name: .please, shape: .word("please"), length: 2.7, change: 1, width: 1.5, y: 0.45, palette: .sweet,
+                  seed: 0.3)
+        case .thanks:
+            // Said much less often, it is much smaller.
+            Scene(name: .thankYou, shape: .word("thank you"), length: 2.4, change: 0.95,
+                  width: said.count * 5 < please ? 0.8 : 1.5, y: 0.45, palette: .ice, seed: 1.9)
+        default:
+            Scene(name: .swear, shape: .word(said.word.rawValue), length: 2.9, change: 0.8, width: 1.42, y: 0.44,
+                  palette: .red, seed: 3.3, splash: 26, fallingDrop: 0.075)
+        }
     }
 
     private func night(_ name: Name, _ word: String, length: Double) -> Scene {
@@ -215,6 +256,43 @@ nonisolated struct YearScript {
 
     /// Whole dollars.
     static func dollars(_ amount: Double) -> String {
-        "$" + Int(amount.rounded()).formatted(.number.locale(Locale(identifier: "en_US")))
+        "$" + number(Int(amount.rounded()))
+    }
+
+    static func number(_ count: Int) -> String {
+        count.formatted(.number.locale(Locale(identifier: "en_US")))
+    }
+
+    static func times(_ count: Int) -> String {
+        switch count {
+        case 1: "once"
+        case 2: "twice"
+        default: "\(number(count)) times"
+        }
+    }
+}
+
+nonisolated extension YearProfile {
+    struct Look {
+        let palette: LiquidPalette
+        /// Of its name on the screen.
+        let width: Double
+        var material = LiquidMaterial.ink
+        var isDark = false
+    }
+
+    /// In the show and on the image.
+    var look: Look {
+        switch self {
+        case .tokenmaxxer: Look(palette: .dark, width: 1.4, material: .gold, isDark: true)
+        case .sailor: Look(palette: .aqua, width: 1.55)
+        case .nightOwl: Look(palette: .night, width: 1.52, material: .chrome, isDark: true)
+        case .twoTimer: Look(palette: .duo, width: 1.44)
+        case .saint: Look(palette: .ice, width: 1.42)
+        case .freeloader: Look(palette: .lime, width: 1.44)
+        case .micromanager: Look(palette: .red, width: 1.38)
+        case .novelist: Look(palette: .gold, width: 1.5)
+        case .caveman: Look(palette: .fire, width: 1.5, material: .chrome, isDark: true)
+        }
     }
 }

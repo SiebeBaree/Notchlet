@@ -103,7 +103,8 @@ final class YourYear {
               UserPresence.idleSeconds < Self.retryDelay, history.lastIngestAt != nil
         else { return }
         guard let facts = await facts(question.year) else {
-            memory.doneYear = question.year
+            // In January there can be enough of it.
+            remember(question)
             return
         }
         guard await prepare(facts) else { return }
@@ -113,12 +114,16 @@ final class YourYear {
             return
         }
         ask(question)
+        remember(question)
+        Analytics.capture(.yourYear(action: question.isLast ? "asked_last" : "asked"))
+    }
+
+    private func remember(_ question: YearQuestion) {
         if question.isLast {
             memory.doneYear = question.year
         } else {
             memory.askedYear = question.year
         }
-        Analytics.capture(.yourYear(action: question.isLast ? "asked_last" : "asked"))
     }
 
     private func ask(_ question: YearQuestion) {
@@ -139,13 +144,15 @@ final class YourYear {
     }
 
     private func facts(_ year: Int) async -> YearFacts? {
+        await history.catchUp()
         var plans = plans
         for (providerID, logged) in await history.loggedPlans() {
             plans.fill(with: logged, of: providerID, calendar: history.calendar)
         }
         return YearFacts(
             year: year, ledger: history.ledger(.all), thisMac: history.thisMacLedger(.all),
-            coverageStart: history.coverageStart(.all), plans: plans, today: history.today, calendar: history.calendar
+            chats: history.chats, coverageStart: history.coverageStart(.all), plans: plans, today: history.today,
+            calendar: history.calendar
         )
     }
 

@@ -37,9 +37,7 @@ nonisolated struct YearShow {
 
     /// The drops of the projects, in the script's order.
     func projectDrops(at time: Double) -> [SIMD3<Double>] {
-        guard let scene = script.scenes.first(where: { $0.name == .projects }),
-              case let .projects(projects) = scene.shape else { return [] }
-        return drops(projects, since: time - scene.start, pointer: .zero)
+        script.scenes.first { $0.name == .projects }.map { drops($0, time: time, pointer: .zero) } ?? []
     }
 
     // MARK: Frame
@@ -114,8 +112,8 @@ nonisolated struct YearShow {
         switch scene.shape {
         case .word:
             frame.arriving = place(scene, time: time, grown: 1 + 0.012 * age)
-        case let .projects(projects):
-            frame.balls += drops(projects, since: age, pointer: pointer)
+        case .projects, .ball:
+            frame.balls += drops(scene, time: time, pointer: pointer)
         case let .beads(count):
             frame.balls += beads(count, since: age)
         case .drop, .gone:
@@ -133,8 +131,8 @@ nonisolated struct YearShow {
             return (words[word]?.drops ?? []).map { drop in
                 Ball(drop.x * width, middle(scene.y) + drop.y * width, drop.z * width)
             }
-        case let .projects(projects):
-            let drops = drops(projects, since: age, pointer: pointer)
+        case .projects, .ball:
+            let drops = drops(scene, time: time, pointer: pointer)
             // More circles for a bigger drop.
             let areas = drops.map { $0.z * $0.z }, total = areas.reduce(0, +)
             let ends = areas.indices.map { areas[...$0].reduce(0, +) / total * Double(count) }
@@ -206,8 +204,8 @@ nonisolated struct YearShow {
             }
             frame.balls.append(Ball(x, y, radius * appearing * (1 - fading) * 0.94))
         }
-        if case let .projects(projects) = scene.shape, change > 0.6 {
-            frame.balls += drops(projects, since: time - scene.start, pointer: pointer).map { drop in
+        if change > 0.6 {
+            frame.balls += drops(scene, time: time, pointer: pointer).map { drop in
                 Ball(drop.x, drop.y, drop.z * ramp(0.6, 1, change))
             }
         }
@@ -239,17 +237,32 @@ nonisolated struct YearShow {
         }
     }
 
-    /// The projects' drops, drifting, and stepping aside for the pointer.
-    private func drops(_ projects: [YearFacts.Project], since age: Double, pointer: SIMD3<Double>) -> [Ball] {
-        let places: [Ball] = switch projects.count {
-        case 2: [Ball(-0.26, 0.43, 0.25), Ball(0.33, 0.47, 0.21)]
-        case 3: [Ball(-0.33, 0.42, 0.245), Ball(0.19, 0.35, 0.19), Ball(0.46, 0.6, 0.135)]
-        default: [Ball(-0.33, 0.42, 0.245), Ball(0.18, 0.33, 0.19), Ball(0.47, 0.585, 0.128), Ball(0.205, 0.655, 0.082)]
+    /// The drops of a scene that has them, before they move.
+    private func places(_ shape: YearScript.Shape) -> [Ball] {
+        switch shape {
+        case .ball: return [Ball(0, 0.42, 0.215)]
+        case let .projects(projects):
+            let places: [Ball] = switch projects.count {
+            case 2: [Ball(-0.26, 0.43, 0.25), Ball(0.33, 0.47, 0.21)]
+            case 3: [Ball(-0.33, 0.42, 0.245), Ball(0.19, 0.35, 0.19), Ball(0.46, 0.6, 0.135)]
+            default: [
+                    Ball(-0.33, 0.42, 0.245), Ball(0.18, 0.33, 0.19), Ball(0.47, 0.585, 0.128),
+                    Ball(0.205, 0.655, 0.082),
+                ]
+            }
+            return zip(projects, places).map { project, place in
+                // Never too small for its name.
+                Ball(place.x, place.y, min(place.z, max(0.245 * project.share.squareRoot(), 0.075)))
+            }
+        default: return []
         }
-        return zip(projects, places).enumerated().map { index, item in
-            let (project, place) = item, number = Double(index)
-            // Never too small for its name.
-            let radius = min(place.z, max(0.245 * project.share.squareRoot(), 0.075)) * scale
+    }
+
+    /// Drifting, and stepping aside for the pointer.
+    private func drops(_ scene: YearScript.Scene, time: Double, pointer: SIMD3<Double>) -> [Ball] {
+        let age = time - scene.start
+        return places(scene.shape).enumerated().map { index, place in
+            let number = Double(index), radius = place.z * scale
             let x = place.x * scale + sin(age * 0.7 + number * 2) * 0.008
             let y = 0.5 + (place.y - 0.5) * scale + cos(age * 0.9 + number * 1.7) * 0.01
             let away = SIMD2(x - pointer.x, y - pointer.y), distance = length(away) + 1e-4

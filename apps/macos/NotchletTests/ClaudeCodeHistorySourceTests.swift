@@ -60,6 +60,59 @@ struct ClaudeCodeHistorySourceTests {
         #expect(parse("") == nil)
     }
 
+    @Test func countsWhatIsSaidInAChat() {
+        func message(_ rest: String) -> ChatMessage? {
+            let line = #"{"timestamp":"2026-09-03T06:21:40.000Z",\#(rest)}"#
+            return ClaudeCodeLogParser.message(in: Data(line.utf8), state: ClaudeCodeLogParser.initialState)
+        }
+        let typed = #""type":"user","message":{"role":"user","content":"pls fix it"}"#
+        #expect(message(typed)?.said == [.please: 1])
+        #expect(message(typed)?.date == TestSupport.date("2026-09-03T06:21:40Z"))
+        for automatic in [
+            #""isMeta":true"#, #""isSidechain":true"#, #""isCompactSummary":true"#, #""promptSource":"system""#,
+            #""origin":{"kind":"task-notification"}"#,
+        ] {
+            #expect(message("\(automatic),\(typed)")?.kind == .automatic, "\(automatic)")
+        }
+        #expect(message(
+            #""type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"a","content":"please"}]}"#
+        ) == nil)
+        #expect(message(
+            #""type":"user","message":{"content":[{"type":"text","text":"[Request interrupted by user]"}]}"#
+        )?.kind == .stop)
+        #expect(message(
+            #""type":"assistant","message":{"content":[{"type":"text","text":"Sorry, pls wait."}]}"#
+        )?.said == [.sorry: 1])
+    }
+
+    /// Claude Code deleted the session of October, but not what was typed.
+    @Test func promptsOutliveTheirSession() async throws {
+        let home = FileManager.default.temporaryDirectory.appending(path: "notchlet-claude-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: home) }
+        let projects = home.appending(path: "projects")
+        try FileManager.default.createDirectory(at: projects, withIntermediateDirectories: true)
+        try Data("""
+        {"type":"user","timestamp":"2026-12-03T06:21:40.000Z","message":{"role":"user","content":"thanks"}}
+
+        """.utf8).write(to: projects.appending(path: "december.jsonl"))
+        try Data("""
+        {"display":"pls fix it","pastedContents":{},"timestamp":1791000000000,"project":"/tmp","sessionId":"october"}
+        {"display":"/usage","pastedContents":{},"timestamp":1791000001000,"project":"/tmp","sessionId":"october"}
+        {"display":"thanks ","pastedContents":{},"timestamp":1796278900000,"project":"/tmp","sessionId":"december"}
+
+        """.utf8).write(to: home.appending(path: "history.jsonl"))
+        let source = ClaudeCodeHistorySource(projectsDirectories: [projects])
+
+        _ = try await source.events(since: nil)
+        let all = try await source.chats(since: nil).flatMap(\.messages)
+        let recent = try await source.chats(since: TestSupport.date("2026-12-01T00:00:00Z")).flatMap(\.messages)
+
+        #expect(all.map(\.said).sorted { $0.keys.contains(.please) && !$1.keys.contains(.please) } == [
+            [.please: 1], [.thanks: 1],
+        ])
+        #expect(recent.map(\.said) == [[.thanks: 1]])
+    }
+
     @Test func readsATranscriptTreeIncludingSubagents() async throws {
         let root = FileManager.default.temporaryDirectory.appending(path: "notchlet-claude-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: root) }

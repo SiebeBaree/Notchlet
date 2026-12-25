@@ -167,6 +167,55 @@ struct CodexHistorySourceTests {
         #expect(events([nested, Self.turnContext, Self.firstCall]).isEmpty)
     }
 
+    @Test func countsWhatIsSaidInAChat() {
+        func messages(_ lines: [String]) -> [ChatMessage] {
+            var state = CodexLogParser.initialState
+            return lines.compactMap { line in
+                _ = CodexLogParser.parse(Data(line.utf8), state: &state)
+                return CodexLogParser.message(in: Data(line.utf8), state: state)
+            }
+        }
+        let typed = """
+        {"timestamp":"2026-08-06T05:32:01.000Z","type":"event_msg","payload":{"type":"item_completed","item":{"type":"UserMessage","content":[{"type":"text","text":"pls fix it"}]}}}
+        """
+        let olderReply = """
+        {"timestamp":"2026-08-06T05:32:02.000Z","type":"event_msg","payload":{"type":"agent_message","message":"Sorry."}}
+        """
+        let stop = """
+        {"timestamp":"2026-08-06T05:32:03.000Z","type":"event_msg","payload":{"type":"turn_aborted","reason":"interrupted"}}
+        """
+        let chat = [Self.taskStarted, typed, Self.reasoning, olderReply, stop]
+        #expect(messages([Self.sessionMeta] + chat).map(\.kind) == [.prompt(words: 3), .reply, .stop])
+        #expect(messages([Self.sessionMeta] + chat).map(\.said) == [[.please: 1], [.sorry: 1], [:]])
+
+        // Its parent's own start follows the subagent's.
+        let subagent = Self.sessionMeta.replacingOccurrences(
+            of: #""thread_source":"automation""#, with: #""thread_source":"subagent""#
+        )
+        #expect(messages([subagent, Self.sessionMeta] + chat).isEmpty)
+    }
+
+    /// With the real scanner, and compressed the way Codex does it.
+    @Test func readsTheChatsOfCompressedThreads() async throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: "codex-chats-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let thread = try #require(Data(base64Encoded: """
+        KLUv/WCTAQUIAILPLyJAiVYHeIbRVlDdZdLiqxA1M+A+eEamtUqNPRFcIZqi1jEmhlrvtqdD6XZ8X4+S2VIqF6ZE6nSCIJoxGrUj
+        F4YeSmWBIum4zIBATah3zXMWxMSn0BZoGY0cb4G4mV/t2EZY77gdZXs6sgxjXgK6bJDutreZUDYFbj+GodJxG4sYav062bjx9W3U
+        kfz0CTux0L7u3h/rjsnmYfPprBcqUT7m5a/vfPrpB0ophFoKUSTIIUAdABKVfH1C1rzw9R8BGACFaziCiReaZ8FxoLCk6Z4CKoQ0
+        5KoFE2sRTVU9xgBQ1odm6IwBNG137wKNkQ+6a8fgoMo2KpT1zS25ujw=
+        """, options: .ignoreUnknownCharacters))
+        try thread.write(to: root.appending(path: "rollout-2026-07-12T10-00-00-a.jsonl.zst"))
+        let source = CodexHistorySource(roots: [root])
+
+        let chats = try await source.chats(since: nil).flatMap(\.messages)
+
+        #expect(chats.map(\.said) == [[.please: 1, .fuck: 1], [.sorry: 1], [:]])
+        #expect(chats.map(\.kind) == [.prompt(words: 5), .reply, .stop])
+        #expect(try await source.chats(since: .distantPast).isEmpty)
+    }
+
     @Test func liveSessionsWinOverArchivedCopies() async throws {
         let root = FileManager.default.temporaryDirectory.appending(path: "notchlet-codex-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: root) }

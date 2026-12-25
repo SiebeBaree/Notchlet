@@ -262,13 +262,22 @@ final class UsageHistory {
     /// Opening the historic view brings its next read forward without
     /// interrupting a scan already in progress.
     func ingestIfStale(now: Date = .now) {
-        guard let lastIngestAt else {
-            return
-        }
-        if now.timeIntervalSince(lastIngestAt) > Self.staleAge {
+        if isStale(at: now) {
             nextRefreshAt = now
             store.reschedule()
         }
+    }
+
+    /// For Your 2026, which must not say zero tokens an hour after the first.
+    func catchUp() async {
+        if isStale(at: .now) {
+            await ingestAll()
+        }
+    }
+
+    /// Not before the first read, which is on its way.
+    private func isStale(at now: Date) -> Bool {
+        lastIngestAt.map { now.timeIntervalSince($0) > Self.staleAge } ?? false
     }
 
     func ingestIfDue() async {
@@ -309,14 +318,18 @@ final class UsageHistory {
             LocalProvider(id: $0.provider.id, kind: $0.provider.kind, account: $0.provider.account?.key)
         }
         let since = today.advanced(by: -OtherMacs.sharedDays, calendar: calendar)
-        let mine = providersWithHistory.flatMap { provider in
+        let rows = providersWithHistory.flatMap { provider in
             let rows = (histories[provider.id]?.rows ?? []).filter { $0.day >= since }
             return providers.first { $0.id == provider.id }.map { OtherMacs.rows(rows, of: $0) } ?? []
         }
         thisMacName = ThisMac.name
+        let mine = MacFile(
+            mac: ThisMac.id, name: thisMacName, rows: rows,
+            chats: providersWithHistory.flatMap { histories[$0.id]?.chats ?? [] }.filter { $0.day >= since }
+        )
         let result: Result<MacFolder.Exchange, MacFolder.Problem>
         do {
-            result = try await .success(macFolder.exchange(MacFile(mac: ThisMac.id, name: thisMacName, rows: mine)))
+            result = try await .success(macFolder.exchange(mine))
         } catch {
             result = .failure(error)
         }
@@ -360,6 +373,11 @@ final class UsageHistory {
         return UsageLedger(rows: thisMacLedger(scope).rows + otherMacs.flatMap { mac in
             mac.rows.filter { ids.contains($0.providerID) }
         })
+    }
+
+    /// Every day of every Mac there is something to say about, in no order.
+    var chats: [ChatDay] {
+        providersWithHistory.flatMap { histories[$0.id]?.chats ?? [] } + otherMacs.flatMap(\.chats)
     }
 
     /// The only rows that know their project.

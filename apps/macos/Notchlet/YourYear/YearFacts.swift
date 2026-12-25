@@ -18,10 +18,16 @@ nonisolated struct YearFacts: Equatable, Sendable {
         var multiple: String { ShareContent.multiple(atAPIPrices / paid) }
     }
 
+    struct Word: Equatable, Sendable {
+        let word: ChatWord
+        let count: Int
+    }
+
     /// Less than this is not a year to look back on.
     static let minDays = 7
     static let minStreak = 5
     static let maxProjects = 4
+    static let minAgents = 5
     /// How much of the usage the amounts can miss before they mislead.
     static let maxLeftOut = 0.1
 
@@ -33,6 +39,14 @@ nonisolated struct YearFacts: Equatable, Sendable {
     let biggestDay: DayKey
     /// Nil when it is too short to mention.
     let streak: Int?
+    /// The most that worked at the same moment on one Mac. Nil when it is too
+    /// few to mention.
+    let agentsAtOnce: Int?
+    /// Please, thank you and the swear word they use most, without the ones
+    /// they never typed.
+    let words: [Word]
+    /// Nil when there is too little to go by.
+    let profile: YearProfile?
     /// Nil when the plans behind the usage are not known well enough, or
     /// when they cost more than they gave.
     let worth: Worth?
@@ -43,21 +57,26 @@ nonisolated struct YearFacts: Equatable, Sendable {
 nonisolated extension YearFacts {
     /// Nil without a week of usage to show. `thisMac` is the part of the ledger that knows its projects.
     init?(
-        year: Int, ledger: UsageLedger, thisMac: UsageLedger, coverageStart: DayKey?, plans: PlanLog, today: DayKey,
-        calendar: Calendar
+        year: Int, ledger: UsageLedger, thisMac: UsageLedger, chats: [ChatDay], coverageStart: DayKey?,
+        plans: PlanLog, today: DayKey, calendar: Calendar
     ) {
         guard let days = Self.days(
             of: year, ledger: ledger, coverageStart: coverageStart, today: today, calendar: calendar
         ) else { return nil }
-        let totals = Dictionary(grouping: ledger.rows.filter { days.contains($0.day) }, by: \.day)
+        let rows = ledger.rows.filter { days.contains($0.day) }
+        // The terminal remembers prompts from before the first day with usage.
+        let chats = chats.filter { $0.day.year == year }
+        let totals = Dictionary(grouping: rows, by: \.day)
             .mapValues { $0.reduce(0) { $0 + $1.tokens.total } }
         guard let biggest = totals.max(by: { ($0.value, $1.key) < ($1.value, $0.key) }) else { return nil }
 
         let streak = ledger.longestStreak(days, calendar: calendar)
+        let agents = chats.map(\.agentsAtOnce).max() ?? 0, worth = Self.worth(ledger, days: days, plans: plans)
         self.init(
             year: year, tokens: totals.values.reduce(0, +), topModel: Self.topModel(ledger.models(days)),
             projects: Self.projects(thisMac.projects(days)), biggestDay: biggest.key,
-            streak: streak >= Self.minStreak ? streak : nil, worth: Self.worth(ledger, days: days, plans: plans),
+            streak: streak >= Self.minStreak ? streak : nil, agentsAtOnce: agents >= Self.minAgents ? agents : nil,
+            words: Self.words(chats), profile: .of(rows, chats: chats, worth: worth), worth: worth,
             nextYearIsUntouched: !ledger.rows.contains { $0.day.year > year && $0.tokens.total > 0 }
         )
     }
@@ -75,6 +94,14 @@ nonisolated extension YearFacts {
               ledger.rows.contains(where: { $0.day >= first && $0.day <= last && $0.tokens.total > 0 })
         else { return nil }
         return first ... last
+    }
+
+    private static func words(_ chats: [ChatDay]) -> [Word] {
+        func count(_ word: ChatWord) -> Word {
+            Word(word: word, count: chats.reduce(0) { $0 + ($1.said[word] ?? 0) })
+        }
+        let swear = ChatWord.swears.map(count).max { $0.count < $1.count }
+        return [count(.please), count(.thanks), swear].compactMap(\.self).filter { $0.count > 0 }
     }
 
     /// The same model through two providers counts once.
@@ -131,7 +158,9 @@ nonisolated extension YearFacts {
                 Project(name: "notchlet", share: 1), Project(name: "website", share: 0.6),
                 Project(name: "boat", share: 0.27), Project(name: "dotfiles", share: 0.1),
             ],
-            biggestDay: DayKey(year: 2026, month: 11, day: 17), streak: 41,
+            biggestDay: DayKey(year: 2026, month: 11, day: 17), streak: 41, agentsAtOnce: 23,
+            words: [Word(word: .please, count: 212), Word(word: .thanks, count: 9), Word(word: .fuck, count: 86)],
+            profile: .sailor(apologies: 17),
             worth: Worth(paid: 480, atAPIPrices: 4920, since: DayKey(year: 2026, month: 9, day: 2)),
             nextYearIsUntouched: true
         )

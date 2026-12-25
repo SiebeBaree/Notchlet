@@ -14,6 +14,8 @@ nonisolated struct ProviderArchive: Codable, Equatable, Sendable {
     var rows: [DailyUsage] = []
     /// Nil in an archive from before rows had a project.
     var hasProjects: Bool?
+    /// Sealed like the rows. Nil in an archive from before chats were counted.
+    var chats: [ChatDay]?
 }
 
 /// One JSON file per provider under Application Support. A year is about

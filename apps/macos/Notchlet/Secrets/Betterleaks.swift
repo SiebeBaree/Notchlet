@@ -63,7 +63,7 @@ nonisolated enum Betterleaks {
 
     /// What a pattern of our own matches in the files, compressed ones
     /// included. Not at background priority, since someone waits for it.
-    static func matches(of pattern: String, keyword: String, in urls: [URL]) async throws -> [String] {
+    static func matches(of pattern: String, keyword: String, in urls: [URL]) async throws -> [SecretMatch] {
         guard let executable else { throw ScanError.unavailable }
         let config = """
         [[rules]]
@@ -71,13 +71,13 @@ nonisolated enum Betterleaks {
         regex = '''\(pattern)'''
         keywords = ["\(keyword)"]
         """
-        var results: [String] = []
+        var results: [SecretMatch] = []
         for paths in fileBatches(urls) {
             let report = try await run(
                 executable, ["dir"] + paths + outputOptions, input: nil, background: false,
                 environment: ["BETTERLEAKS_CONFIG_TOML": config]
             )
-            results += try matches(from: report).map(\.secret)
+            results += try matches(from: report)
         }
         return results
     }

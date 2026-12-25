@@ -27,6 +27,26 @@ nonisolated struct CodexHistorySource: UsageHistorySource {
         try await reader.events(since: since)
     }
 
+    func chats(since: Date?) async throws -> [ChatLog] {
+        let chats = await reader.chats
+        return since == nil ? await chats + compressedChats() : chats
+    }
+
+    /// The lines of a chat out of the threads Codex has compressed, read
+    /// like any other.
+    private func compressedChats() async -> [ChatLog] {
+        let threads = LogFiles.list(under: roots, withExtension: "zst", modifiedSince: nil).map(\.url)
+        let lines = try? await Betterleaks.matches(of: CodexLogParser.chatPattern, keyword: "timestamp", in: threads)
+        return Dictionary(grouping: lines ?? [], by: \.file).values.map { lines in
+            var state = CodexLogParser.initialState
+            return ChatLog(messages: lines.sorted { $0.line < $1.line }.compactMap { match in
+                let line = Data(match.secret.utf8)
+                _ = CodexLogParser.parse(line, state: &state)
+                return CodexLogParser.message(in: line, state: state)
+            })
+        }
+    }
+
     /// Codex compresses a thread after about a week, and the scanner is the
     /// one thing here that can open those. The newest threads of a month
     /// say which plan it ended on.
@@ -41,7 +61,7 @@ nonisolated struct CodexHistorySource: UsageHistorySource {
             threads.sorted { $0.lastPathComponent < $1.lastPathComponent }.suffix(5)
         }
         let matches = try? await Betterleaks.matches(of: CodexLogParser.planPattern, keyword: "plan_type", in: newest)
-        return (matches ?? []).compactMap(CodexLogParser.plan)
+        return (matches ?? []).compactMap { CodexLogParser.plan(in: $0.secret) }
     }
 }
 
@@ -72,6 +92,9 @@ nonisolated enum CodexLogParser: LogLineParser {
         var createdAt: TimeInterval?
         /// The folder of the turn, or of the thread before its first one.
         var folder: String?
+        /// Nobody types in those. From the thread's own `session_meta`, which
+        /// its parent's can follow.
+        var isSubagent: Bool?
     }
 
     struct Totals: Decodable, Equatable, Sendable {
@@ -136,6 +159,51 @@ nonisolated enum CodexLogParser: LogLineParser {
         return nil
     }
 
+    private static let chatMarkers = ["UserMessage", "AgentMessage", "user_message", "agent_message", "turn_aborted"]
+        .map { Data(#""type":"\#($0)""#.utf8) }
+
+    /// Every line `message` can use, with the ones that say whose thread it is.
+    static let chatPattern = #"(?m)^\{"timestamp":"[^"]+".{0,300}"type":"(?:session_meta|task_started|turn_aborted"#
+        + #"|UserMessage|user_message|(?:AgentMessage|agent_message)".*(?:orry|pologi)).*$"#
+
+    static func message(in line: Data, state: State) -> ChatMessage? {
+        // Further on it is text that talks about one.
+        let start = line.prefix(400)
+        guard state.isLive, state.isSubagent != true, chatMarkers.contains(where: { start.range(of: $0) != nil }),
+              let record = try? JSONDecoder().decode(ChatLine.self, from: line),
+              let date = UsageDate.parse(record.timestamp)
+        else { return nil }
+        let payload = record.payload
+        let texts = payload.item?.content?.compactMap(\.text) ?? [payload.message ?? ""]
+        switch payload.item?.type ?? payload.type {
+        case "UserMessage", "user_message": return .prompt(texts, at: date)
+        case "AgentMessage", "agent_message": return .reply(texts, at: date)
+        case "turn_aborted": return .stop(at: date)
+        default: return nil
+        }
+    }
+
+    private struct ChatLine: Decodable {
+        struct Payload: Decodable {
+            struct Item: Decodable {
+                struct Block: Decodable {
+                    var text: String?
+                }
+
+                var type: String
+                var content: [Block]?
+            }
+
+            var type: String?
+            var item: Item?
+            /// Older threads have the text here.
+            var message: String?
+        }
+
+        var timestamp: String
+        var payload: Payload
+    }
+
     private static func tokenCount(_ record: Line, state: inout State) -> UsageEvent? {
         guard let info = record.payload?.info, let total = info.totalTokenUsage else { return nil }
         defer { state.previousTotal = total }
@@ -189,12 +257,10 @@ nonisolated enum CodexLogParser: LogLineParser {
         }
         state.folder = payload["cwd"] as? String ?? state.folder
         let source = payload["source"]
-        let isChild = payload["thread_source"] as? String == "subagent"
-            || payload["forked_from_id"] is String
-            || payload["parent_thread_id"] is String
-            || source as? String == "subagent"
+        let isSubagent = payload["thread_source"] as? String == "subagent" || source as? String == "subagent"
             || (source as? [String: Any])?["subagent"] != nil
-        if isChild {
+        state.isSubagent = state.isSubagent ?? isSubagent
+        if isSubagent || payload["forked_from_id"] is String || payload["parent_thread_id"] is String {
             state.isLive = false
         }
     }

@@ -2,9 +2,10 @@ import Foundation
 import IOKit
 import SystemConfiguration
 
-/// What one Mac shares with the others: daily totals and the Mac's name,
-/// never a prompt, path, project or account id. Each Mac writes only its own file,
-/// so there is never anything to merge on disk.
+/// What one Mac shares with the others: daily totals, how often a few words
+/// were said and the Mac's name, never a prompt, path, project or account id.
+/// Each Mac writes only its own file, so there is never anything to merge on
+/// disk.
 nonisolated struct MacFile: Codable, Equatable, Sendable {
     static let currentVersion = 1
 
@@ -27,6 +28,8 @@ nonisolated struct MacFile: Codable, Equatable, Sendable {
     var mac: String
     var name: String
     var rows: [Row]
+    /// Of every provider. Nil from a Mac whose Notchlet does not count them.
+    var chats: [ChatDay]?
 }
 
 /// A provider on this Mac, as other Macs' rows are filed under it.
@@ -41,6 +44,7 @@ nonisolated struct OtherMac: Equatable, Sendable {
     let mac: String
     let name: String
     let rows: [DailyUsage]
+    var chats: [ChatDay] = []
 }
 
 nonisolated enum OtherMacs {
@@ -58,12 +62,12 @@ nonisolated enum OtherMacs {
     }
 
     /// A row goes to the account signed in to the same login here, else to
-    /// the provider's first account, whose id is the kind. A row equal to
-    /// one already counted, to the token, is the same usage reached twice
+    /// the provider's first account, whose id is the kind. A row or a day of
+    /// chats equal to one already counted is the same usage reached twice
     /// (a Mac set up from another one's backup, or logs synced between
     /// Macs) and counts once.
-    static func merge(_ files: [MacFile], mine: [MacFile.Row], providers: [LocalProvider]) -> [OtherMac] {
-        var counted = Set(mine)
+    static func merge(_ files: [MacFile], mine: MacFile, providers: [LocalProvider]) -> [OtherMac] {
+        var counted = Set(mine.rows), countedChats = Set(mine.chats ?? [])
         return files.sorted { $0.mac < $1.mac }.compactMap { file in
             let rows = file.rows.filter { counted.insert($0).inserted }.map { row in
                 let match = row.account.flatMap { key in
@@ -74,7 +78,8 @@ nonisolated enum OtherMacs {
                     requests: row.requests, tokens: row.tokens, reportedCost: row.reportedCost
                 )
             }
-            return rows.isEmpty ? nil : OtherMac(mac: file.mac, name: file.name, rows: rows)
+            let chats = (file.chats ?? []).filter { countedChats.insert($0).inserted }
+            return rows.isEmpty ? nil : OtherMac(mac: file.mac, name: file.name, rows: rows, chats: chats)
         }
     }
 }

@@ -4,8 +4,10 @@ import Foundation
 nonisolated struct ProviderHistory: Equatable, Sendable {
     var archive: ProviderArchive
     var live: [DailyUsage]
+    var liveChats: [ChatDay] = []
 
     var rows: [DailyUsage] { archive.rows + live }
+    var chats: [ChatDay] { (archive.chats ?? []) + liveChats }
 }
 
 /// Asks a source for events, rolls them into days, seals the days that are
@@ -56,8 +58,8 @@ actor HistoryIngestor {
     {
         var archive = archive(for: providerID) ?? ProviderArchive(providerID: providerID)
         var plan = SealPlan(sealedThrough: archive.sealedThrough, now: now, calendar: calendar)
-        let addsProjects = archive.hasProjects != true
-        if addsProjects {
+        let addsProjects = archive.hasProjects != true, addsChats = archive.chats == nil
+        if addsProjects || addsChats {
             plan.readSince = nil
         }
         let events = try await source.events(since: plan.readSince)
@@ -68,29 +70,37 @@ actor HistoryIngestor {
         {
             return previous.history
         }
+        let chats = try await ChatDay.days(source.chats(since: plan.readSince), calendar: calendar)
+        try Task.checkCancellation()
         let rows = UsageRollup.daily(UsageRollup.deduplicated(events), providerID: providerID, calendar: calendar)
 
         let today = DayKey(now, calendar: calendar)
         if archive.coverageStart == nil {
             archive.coverageStart = min(rows.map(\.day).min() ?? today, today)
         }
-        let sealedThrough = archive.sealedThrough
-        let sealing = rows.filter { row in
-            row.day <= plan.sealThrough && sealedThrough.map { $0 < row.day } ?? true
+        let sealedThrough = archive.sealedThrough, sealThrough = plan.sealThrough
+        func seals(_ day: DayKey) -> Bool {
+            day <= sealThrough && sealedThrough.map { $0 < day } ?? true
         }
-        if addsProjects || !sealing.isEmpty || sealedThrough != plan.sealThrough {
+        let sealing = rows.filter { seals($0.day) }
+        if addsProjects || addsChats || !sealing.isEmpty || sealedThrough != sealThrough {
             if addsProjects {
                 archive.rows = UsageRollup.addingProjects(to: archive.rows, from: rows)
                 archive.hasProjects = true
             }
             archive.rows = UsageRollup.sorted(archive.rows + sealing)
-            archive.sealedThrough = plan.sealThrough
+            archive.chats = (archive.chats ?? [])
+                + chats.filter { addsChats ? $0.day <= sealThrough : seals($0.day) }
+            archive.sealedThrough = sealThrough
             try archives.save(archive)
             loaded[providerID] = archive
         }
 
-        await source.discardEvents(before: plan.sealThrough.advanced(by: 1, calendar: calendar).start(in: calendar))
-        let history = ProviderHistory(archive: archive, live: rows.filter { $0.day > plan.sealThrough })
+        await source.discardEvents(before: sealThrough.advanced(by: 1, calendar: calendar).start(in: calendar))
+        let history = ProviderHistory(
+            archive: archive, live: rows.filter { $0.day > sealThrough },
+            liveChats: chats.filter { $0.day > sealThrough }
+        )
         if let revision {
             previous[providerID] = (revision, history)
         }

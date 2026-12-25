@@ -7,9 +7,11 @@ nonisolated struct ClaudeCodeHistorySource: UsageHistorySource {
     static let defaultProjectsDirectory = FileManager.default.homeDirectoryForCurrentUser
         .appending(path: ".claude/projects")
 
+    private let projectsDirectories: [URL]
     private let reader: LogDirectoryReader<ClaudeCodeLogParser>
 
     init(projectsDirectories: [URL] = [Self.defaultProjectsDirectory]) {
+        self.projectsDirectories = projectsDirectories
         reader = LogDirectoryReader(roots: projectsDirectories)
     }
 
@@ -21,6 +23,25 @@ nonisolated struct ClaudeCodeHistorySource: UsageHistorySource {
 
     func events(since: Date?) async throws -> [UsageEvent] {
         try await reader.events(since: since)
+    }
+
+    /// Prompts typed in the terminal outlive their session: the history
+    /// behind the up arrow keeps them all.
+    func chats(since: Date?) async throws -> [ChatLog] {
+        let chats = await reader.chats
+        guard since == nil else { return chats }
+        let sessions = Set(LogFiles.list(under: projectsDirectories, withExtension: "jsonl", modifiedSince: nil)
+            .map { $0.url.deletingPathExtension().lastPathComponent })
+        return chats + projectsDirectories.map { directory in
+            var typed = ChatLog(messages: [])
+            let history = directory.deletingLastPathComponent().appending(path: "history.jsonl")
+            _ = try? LineReader.forEachLine(in: history, from: 0) { line in
+                if let prompt = ClaudeCodeLogParser.typedPrompt(line, notIn: sessions) {
+                    typed.messages.append(prompt)
+                }
+            }
+            return typed
+        }
     }
 }
 
@@ -58,6 +79,83 @@ nonisolated enum ClaudeCodeLogParser: LogLineParser {
             reportedCost: record.costUSD,
             project: ProjectName.of(record.cwd)
         )
+    }
+
+    private static let userMarker = Data(#""type":"user""#.utf8)
+    /// A tool result is a user line too, and by far the biggest kind.
+    private static let toolResultMarker = Data(#""tool_use_id""#.utf8)
+
+    static func message(in line: Data, state: State) -> ChatMessage? {
+        let isUser = line.range(of: userMarker) != nil
+        guard isUser ? line.range(of: toolResultMarker) == nil : ChatMessage.mayApologize(line),
+              let record = try? JSONDecoder().decode(ChatLine.self, from: line),
+              let texts = record.message?.content.texts, let date = UsageDate.parse(record.timestamp)
+        else { return nil }
+        switch record.type {
+        case "user" where record.isAutomatic: return .automatic(at: date)
+        case "user" where texts.contains { $0.hasPrefix("[Request interrupted") }: return .stop(at: date)
+        case "user": return .prompt(texts, at: date)
+        case "assistant" where !record.isAutomatic: return .reply(texts, at: date)
+        default: return nil
+        }
+    }
+
+    /// A line of `history.jsonl`, unless its session is still there.
+    static func typedPrompt(_ line: Data, notIn sessions: Set<String>) -> ChatMessage? {
+        guard let typed = try? JSONDecoder().decode(TypedLine.self, from: line),
+              !["/", "!"].contains(typed.display.prefix(1)), !(typed.sessionId.map(sessions.contains) ?? false)
+        else { return nil }
+        return .prompt([typed.display], at: Date(timeIntervalSince1970: typed.timestamp / 1000))
+    }
+
+    private struct TypedLine: Decodable {
+        var display: String
+        /// In milliseconds.
+        var timestamp: Double
+        var sessionId: String?
+    }
+
+    private struct ChatLine: Decodable {
+        struct Message: Decodable {
+            var content: Content
+        }
+
+        /// A string, or blocks of which some are text.
+        struct Content: Decodable {
+            struct Block: Decodable {
+                var text: String?
+            }
+
+            let texts: [String]
+
+            init(from decoder: any Decoder) throws {
+                let container = try decoder.singleValueContainer()
+                if let text = try? container.decode(String.self) {
+                    texts = [text]
+                } else {
+                    texts = try container.decode([Block].self).compactMap(\.text)
+                }
+            }
+        }
+
+        struct Origin: Decodable {
+            var kind: String?
+        }
+
+        var type: String
+        var timestamp: String
+        var message: Message?
+        var isMeta: Bool?
+        var isSidechain: Bool?
+        var isCompactSummary: Bool?
+        var promptSource: String?
+        var origin: Origin?
+
+        /// Not between someone and their agent.
+        var isAutomatic: Bool {
+            isMeta == true || isSidechain == true || isCompactSummary == true || promptSource == "system"
+                || origin?.kind.map { $0 != "human" } ?? false
+        }
     }
 
     private struct Line: Decodable {

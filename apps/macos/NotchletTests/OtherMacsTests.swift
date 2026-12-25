@@ -28,7 +28,8 @@ struct OtherMacsTests {
             row("opencode", nil, tokens: 5),
         ])
 
-        let merged = OtherMacs.merge([air], mine: [], providers: providers)
+        let mine = MacFile(mac: "pro", name: "MacBook Pro", rows: [])
+        let merged = OtherMacs.merge([air], mine: mine, providers: providers)
 
         #expect(merged.map(\.name) == ["MacBook Air"])
         #expect(merged[0].rows.map(\.providerID) == [
@@ -55,14 +56,19 @@ struct OtherMacsTests {
     @Test func usageReachedTwiceCountsOnce() {
         let providers = [LocalProvider(id: "codex", kind: "codex", account: nil)]
         let copied = row("codex", nil, tokens: 412)
-        let mine = [copied]
-        let old = MacFile(mac: "old", name: "Old Mac", rows: [copied, row("codex", nil, tokens: 7)])
+        let chats = ChatDay(day: day, prompts: [4, 12], said: [.please: 1])
+        let mine = MacFile(mac: "new", name: "New Mac", rows: [copied], chats: [chats])
+        let more = ChatDay(day: day, prompts: [9])
+        let old = MacFile(
+            mac: "old", name: "Old Mac", rows: [copied, row("codex", nil, tokens: 7)], chats: [chats, more]
+        )
         let other = MacFile(mac: "other", name: "Mac mini", rows: [row("codex", nil, tokens: 7)])
 
         let merged = OtherMacs.merge([other, old], mine: mine, providers: providers)
 
         #expect(merged.map(\.name) == ["Old Mac"])
         #expect(merged[0].rows.map(\.tokens.input) == [7])
+        #expect(merged[0].chats == [more])
     }
 
     @Test func tradesFilesThroughTheFolder() async throws {

@@ -6,6 +6,9 @@ nonisolated protocol UsageHistorySource: Sendable {
     /// asks for everything. Older events may come along, the ingestor
     /// ignores what it has sealed.
     func events(since: Date?) async throws -> [UsageEvent]
+    /// The chats in the logs the last `events` read. A nil `since` also
+    /// brings back the ones only something else than the logs still knows.
+    func chats(since: Date?) async throws -> [ChatLog]
     var revision: UInt64? { get async }
     func discardEvents(before date: Date) async
     /// For a CLI that logs which plan it ran on, in any order.
@@ -18,6 +21,7 @@ nonisolated struct LoggedPlan: Equatable, Sendable {
 }
 
 nonisolated extension UsageHistorySource {
+    func chats(since: Date?) async throws -> [ChatLog] { [] }
     var revision: UInt64? { get async { nil } }
     func discardEvents(before date: Date) async {}
     func plans() async -> [LoggedPlan] { [] }
@@ -29,6 +33,12 @@ nonisolated protocol LogLineParser: Sendable {
     static var initialState: State { get }
     /// The raw bytes without the newline. Nil for a line without usage.
     static func parse(_ line: Data, state: inout State) -> UsageEvent?
+    /// What someone or the agent said in the line, after `parse` read it.
+    static func message(in line: Data, state: State) -> ChatMessage?
+}
+
+nonisolated extension LogLineParser {
+    static func message(in line: Data, state: State) -> ChatMessage? { nil }
 }
 
 /// A tree of JSONL logs read through one parser. Every file is remembered
@@ -44,6 +54,7 @@ actor LogDirectoryReader<Parser: LogLineParser> {
         var offset: UInt64
         var state: Parser.State
         var events: [UsageEvent]
+        var messages: [ChatMessage]
     }
 
     private nonisolated static var parallelism: Int { 4 }
@@ -74,12 +85,14 @@ actor LogDirectoryReader<Parser: LogLineParser> {
                 continue
             }
             var from = Cached(
-                size: file.size, modified: file.modified, offset: 0, state: Parser.initialState, events: []
+                size: file.size, modified: file.modified, offset: 0, state: Parser.initialState, events: [],
+                messages: []
             )
             if let cached, file.size > cached.size, file.size >= cached.offset {
                 from.offset = cached.offset
                 from.state = cached.state
                 from.events = cached.events
+                from.messages = cached.messages
             }
             jobs.append((file.url, from))
         }
@@ -112,18 +125,28 @@ actor LogDirectoryReader<Parser: LogLineParser> {
         return kept.values.flatMap(\.events)
     }
 
+    /// Of the files the last `events` read.
+    var chats: [ChatLog] {
+        cache.values.map { ChatLog(messages: $0.messages, requests: $0.events.map(\.timestamp)) }
+    }
+
     func discardEvents(before date: Date) {
         retainedSince = max(retainedSince ?? date, date)
         for path in cache.keys {
             cache[path]?.events.removeAll { $0.timestamp < date }
+            cache[path]?.messages.removeAll { $0.date < date }
         }
     }
 
     private nonisolated static func parse(_ url: URL, from: Cached, since: Date?) throws -> Cached {
         var cached = from
+        let since = since ?? .distantPast
         cached.offset = try LineReader.forEachLine(in: url, from: from.offset) { line in
-            if let event = Parser.parse(line, state: &cached.state), since.map({ event.timestamp >= $0 }) ?? true {
+            if let event = Parser.parse(line, state: &cached.state), event.timestamp >= since {
                 cached.events.append(event)
+            }
+            if let message = Parser.message(in: line, state: cached.state), message.date >= since {
+                cached.messages.append(message)
             }
         }
         return cached

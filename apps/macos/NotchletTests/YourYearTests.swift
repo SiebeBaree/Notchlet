@@ -32,13 +32,13 @@ struct YearFactsTests {
     }
 
     private func yearFacts(
-        _ rows: [DailyUsage], since start: String = "2026-09-02", plans: PlanLog = PlanLog(),
+        _ rows: [DailyUsage], chats: [ChatDay] = [], since start: String = "2026-09-02", plans: PlanLog = PlanLog(),
         today: String = "2026-12-31"
     ) -> YearFacts? {
         let ledger = UsageLedger(rows: rows)
         return YearFacts(
-            year: 2026, ledger: ledger, thisMac: ledger, coverageStart: TestSupport.day(start), plans: plans,
-            today: TestSupport.day(today), calendar: calendar
+            year: 2026, ledger: ledger, thisMac: ledger, chats: chats, coverageStart: TestSupport.day(start),
+            plans: plans, today: TestSupport.day(today), calendar: calendar
         )
     }
 
@@ -130,6 +130,18 @@ struct YearFactsTests {
         #expect(try #require(yearFacts([Self.row("2026-12-01")])).worth == nil)
     }
 
+    @Test func countsTheWordsOfTheYear() throws {
+        let chats = [
+            ChatDay(day: TestSupport.day("2025-12-31"), said: [.please: 100], agentsAtOnce: 50),
+            ChatDay(day: TestSupport.day("2026-02-01"), said: [.please: 2, .fuck: 3, .shit: 1], agentsAtOnce: 4),
+            ChatDay(day: TestSupport.day("2026-12-01"), said: [.please: 1, .shit: 4, .sorry: 8], agentsAtOnce: 6),
+        ]
+        let facts = try #require(yearFacts([Self.row("2026-12-01")], chats: chats))
+        #expect(facts.words == [.init(word: .please, count: 3), .init(word: .shit, count: 5)])
+        #expect(facts.agentsAtOnce == 6)
+        #expect(try #require(yearFacts([Self.row("2026-12-01")], chats: Array(chats[..<2]))).agentsAtOnce == nil)
+    }
+
     /// A new Mac next to one with a whole year.
     @Test func startsAtTheFirstDayAnyMacKnows() throws {
         let rows = [Self.row("2026-03-01"), Self.row("2026-12-28")]
@@ -170,6 +182,60 @@ struct YearFactsTests {
     }
 }
 
+struct YearProfileTests {
+    private func rows(claude: Int = 1_000_000, codex: Int = 0) -> [DailyUsage] {
+        [("claude-code", claude), ("claude-code-1a2b3c4d", claude), ("codex", codex)].map { provider, tokens in
+            DailyUsage(
+                day: TestSupport.day("2026-12-01"), providerID: provider, model: "m", requests: 1,
+                tokens: TokenCount(input: tokens)
+            )
+        }
+    }
+
+    /// A hundred prompts of 30 words, which is nobody in particular.
+    private func chats(
+        words: Int = 30, nights: Int = 0, stops: Int = 0, said: [ChatWord: Int] = [:]
+    ) -> [ChatDay] {
+        [ChatDay(
+            day: TestSupport.day("2026-12-01"), prompts: Array(repeating: words, count: 100), nightPrompts: nights,
+            stops: stops, said: said
+        )]
+    }
+
+    private func worth(_ multiple: Double) -> YearFacts.Worth {
+        .init(paid: 100, atAPIPrices: 100 * multiple, since: TestSupport.day("2026-12-01"))
+    }
+
+    @Test func everyHabitHasItsName() {
+        #expect(YearProfile.of(rows(claude: 60_000_000_000), chats: chats(), worth: nil)
+            == .tokenmaxxer(tokens: 120_000_000_000, maker: "Anthropic"))
+        #expect(YearProfile.of(rows(), chats: chats(said: [.fuck: 3, .shit: 2, .sorry: 14]), worth: nil)
+            == .sailor(apologies: 14))
+        #expect(YearProfile.of(rows(), chats: chats(nights: 25), worth: nil) == .nightOwl(prompts: 25))
+        #expect(YearProfile.of(rows(codex: 1_500_000), chats: chats(), worth: nil)
+            == .twoTimer(affair: "Codex", days: 1, partner: "Claude"))
+        #expect(YearProfile.of(rows(), chats: chats(said: [.please: 20, .thanks: 10]), worth: nil) == .saint)
+        #expect(YearProfile.of(rows(), chats: chats(), worth: worth(12)) == .freeloader(multiple: "12x"))
+        #expect(YearProfile.of(rows(), chats: chats(stops: 11), worth: nil) == .micromanager(stops: 11))
+        #expect(YearProfile.of(rows(codex: 9_000_000), chats: chats(words: 214), worth: nil)
+            == .novelist(words: 214, agent: "Codex"))
+        #expect(YearProfile.of(rows(), chats: chats(words: 4), worth: nil) == .caveman(words: 4))
+    }
+
+    /// Swears twice what it takes, and gets twelve times what they paid.
+    @Test func theHabitThatStandsOutMostWins() {
+        let sailor = chats(stops: 11, said: [.fuck: 8, .please: 90])
+        #expect(YearProfile.of(rows(), chats: sailor, worth: worth(12)) == .sailor(apologies: 0))
+        #expect(YearProfile.of(rows(), chats: sailor, worth: worth(24)) == .freeloader(multiple: "24x"))
+    }
+
+    @Test func withoutOneItIsTheClosest() {
+        #expect(YearProfile.of(rows(), chats: chats(words: 60), worth: nil) == .novelist(words: 60, agent: "Claude"))
+        #expect(YearProfile.of(rows(), chats: [], worth: worth(5)) == nil)
+        #expect(YearProfile.of(rows(), chats: [], worth: worth(12)) == .freeloader(multiple: "12x"))
+    }
+}
+
 struct YearQuestionTests {
     private func due(_ date: String, _ memory: YearQuestion.Memory = .init()) -> YearQuestion? {
         YearQuestion.due(at: TestSupport.date(date), memory: memory, calendar: calendar)
@@ -179,33 +245,38 @@ struct YearQuestionTests {
         YearQuestion.next(after: TestSupport.date(date), memory: memory, calendar: calendar)
     }
 
-    @Test func asksOnTheLastDayAndOnceMoreOnTheFirst() {
-        #expect(due("2026-12-30T12:00:00Z") == nil)
-        #expect(due("2026-12-31T09:59:00Z") == nil)
+    @Test func asksFromTheLastDaysAndOnceMoreInJanuary() {
+        #expect(due("2026-12-28T12:00:00Z") == nil)
+        #expect(due("2026-12-29T09:59:00Z") == nil)
+        #expect(due("2026-12-29T10:00:00Z") == YearQuestion(year: 2026, isLast: false))
         #expect(due("2026-12-31T10:00:00Z") == YearQuestion(year: 2026, isLast: false))
         #expect(due("2027-01-01T10:00:00Z") == YearQuestion(year: 2026, isLast: true))
-        #expect(due("2027-01-02T10:00:00Z") == nil)
+        #expect(due("2027-01-31T10:00:00Z") == YearQuestion(year: 2026, isLast: true))
+        #expect(due("2027-02-01T10:00:00Z") == nil)
     }
 
     @Test func asksEachQuestionOnceAndNoneAfterPlaying() {
         let asked = YearQuestion.Memory(askedYear: 2026)
+        #expect(due("2026-12-29T15:00:00Z", asked) == nil)
         #expect(due("2026-12-31T15:00:00Z", asked) == nil)
         #expect(due("2027-01-01T15:00:00Z", asked) != nil)
         let done = YearQuestion.Memory(askedYear: 2026, doneYear: 2026)
-        #expect(due("2027-01-01T15:00:00Z", done) == nil)
+        #expect(due("2027-01-20T15:00:00Z", done) == nil)
         #expect(due("2027-12-31T15:00:00Z", done) == YearQuestion(year: 2027, isLast: false))
     }
 
     @Test func knowsWhenToLookAgain() {
-        #expect(next("2026-09-01T00:00:00Z") == TestSupport.date("2026-12-31T10:00:00Z"))
+        #expect(next("2026-09-01T00:00:00Z") == TestSupport.date("2026-12-29T10:00:00Z"))
+        #expect(next("2026-12-30T08:00:00Z") == TestSupport.date("2026-12-30T10:00:00Z"))
         #expect(next("2026-12-31T11:00:00Z") == TestSupport.date("2026-12-31T11:00:00Z"))
         #expect(next("2026-12-31T11:00:00Z", .init(askedYear: 2026)) == TestSupport.date("2027-01-01T10:00:00Z"))
-        #expect(next("2027-01-01T11:00:00Z", .init(doneYear: 2026)) == TestSupport.date("2027-12-31T10:00:00Z"))
+        #expect(next("2027-01-20T08:00:00Z") == TestSupport.date("2027-01-20T10:00:00Z"))
+        #expect(next("2027-01-01T11:00:00Z", .init(doneYear: 2026)) == TestSupport.date("2027-12-29T10:00:00Z"))
     }
 
     @Test func theHistoricViewOffersItThroughJanuary() {
-        #expect(YearQuestion.offeredYear(on: TestSupport.day("2026-12-30")) == nil)
-        #expect(YearQuestion.offeredYear(on: TestSupport.day("2026-12-31")) == 2026)
+        #expect(YearQuestion.offeredYear(on: TestSupport.day("2026-12-28")) == nil)
+        #expect(YearQuestion.offeredYear(on: TestSupport.day("2026-12-29")) == 2026)
         #expect(YearQuestion.offeredYear(on: TestSupport.day("2027-01-31")) == 2026)
         #expect(YearQuestion.offeredYear(on: TestSupport.day("2027-02-01")) == nil)
     }
@@ -217,7 +288,7 @@ nonisolated struct YearShowTests {
     private static let full = YearFacts.sample
     private static let bare = YearFacts(
         year: 2026, tokens: 28_400_000, topModel: nil, projects: [], biggestDay: DayKey(year: 2026, month: 12, day: 28),
-        streak: nil, worth: nil, nextYearIsUntouched: false
+        streak: nil, agentsAtOnce: nil, words: [], profile: nil, worth: nil, nextYearIsUntouched: false
     )
 
     @Test func aSceneWithNothingToSayIsNotInIt() {
@@ -229,6 +300,22 @@ nonisolated struct YearShowTests {
         #expect(script.sentences.map(\.text) == [
             "million tokens", "was your biggest day", "Happy new year", "for using Notchlet",
         ])
+    }
+
+    @Test func theWordsLeadUpToTheProfile() {
+        let script = YearScript(Self.full, calendar: calendar)
+        let names = script.scenes.map(\.name).drop { $0 != .streak }
+        #expect(Array(names) == [
+            .streak, .agents, .paid, .atAPIPrices, .multiple, .please, .thankYou, .swear, .ball, .profile, .lastDay,
+            .newYear, .zero, .thanks, .gone,
+        ])
+        #expect(script.sentences.filter { [.please, .thankYou, .swear, .ball, .profile].contains($0.scene) }
+            .map(\.text) == [
+                "You said it 212 times", "You said it 9 times", "You said it 86 times", "Your agents call you the",
+                "They said sorry 17 times.",
+            ])
+        #expect(YearScript.times(1) == "once")
+        #expect(YearScript.times(1240) == "1,240 times")
     }
 
     /// With Reduce Motion the show jumps from one to the next.
@@ -250,7 +337,7 @@ nonisolated struct YearShowTests {
         func swaps(_ year: Int) -> Bool? {
             let facts = YearFacts(
                 year: year, tokens: 1, topModel: nil, projects: [], biggestDay: DayKey(year: year, month: 5, day: 1),
-                streak: nil, worth: nil, nextYearIsUntouched: false
+                streak: nil, agentsAtOnce: nil, words: [], profile: nil, worth: nil, nextYearIsUntouched: false
             )
             return YearScript(facts, calendar: calendar).scenes.first { $0.name == .newYear }?.swapsLastDigit
         }
