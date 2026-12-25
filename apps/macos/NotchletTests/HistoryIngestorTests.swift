@@ -7,6 +7,7 @@ struct HistoryIngestorTests {
     private final class StubSource: UsageHistorySource, @unchecked Sendable {
         var events: [UsageEvent] = []
         var requestedSince: [Date?] = []
+        var chats: [ChatLog] = []
         var error: Error?
         /// Runs once, while the first read is busy.
         var duringRead: (@Sendable () async throws -> Void)?
@@ -22,6 +23,8 @@ struct HistoryIngestorTests {
             }
             return events
         }
+
+        func chats(since: Date?) async throws -> [ChatLog] { chats }
     }
 
     private let utc: Calendar = {
@@ -114,6 +117,38 @@ struct HistoryIngestorTests {
         #expect(history.archive.rows.map(\.tokens.output) == [90, 1])
         #expect(history.archive.coverageStart?.string == "2026-08-01")
         #expect(store.load("p") == history.archive)
+    }
+
+    @Test func anArchiveFromBeforeChatsReadsTheLogsOnceMore() async throws {
+        let store = temporaryStore()
+        defer { try? FileManager.default.removeItem(at: store.directory) }
+        var before = ProviderArchive(providerID: "p")
+        before.sealedThrough = TestSupport.day("2026-09-01")
+        before.hasProjects = true
+        try store.save(before)
+        let source = StubSource()
+        func says(_ text: String, _ iso: String) -> ChatLog {
+            ChatLog(messages: [.prompt([text], at: date(iso))])
+        }
+        source.chats = [
+            says("pls", "2026-08-01T10:00:00Z"), says("ty", "2026-09-01T10:00:00Z"),
+            says("go on", "2026-09-03T10:00:00Z"),
+        ]
+        let ingestor = HistoryIngestor(archives: store, calendar: utc)
+
+        let history = try await ingestor.ingest("p", from: source, now: date("2026-09-03T15:00:00Z"))
+
+        #expect(source.requestedSince == [nil])
+        #expect(history.archive.chats?.map(\.day.string) == ["2026-08-01", "2026-09-01"])
+        #expect(history.chats.map(\.prompts) == [[1], [1], [2]])
+        #expect(store.load("p") == history.archive)
+
+        // The logs of August are gone by now.
+        source.chats.removeFirst()
+        let later = try await ingestor.ingest("p", from: source, now: date("2026-09-06T15:00:00Z"))
+        #expect(source.requestedSince.last == date("2026-09-02T00:00:00Z"))
+        #expect(later.archive.chats?.map(\.day.string) == ["2026-08-01", "2026-09-01", "2026-09-03"])
+        #expect(later.liveChats.isEmpty)
     }
 
     @Test func anEmptyFirstIngestStartsCoverageToday() async throws {

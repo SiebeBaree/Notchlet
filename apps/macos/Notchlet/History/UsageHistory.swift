@@ -309,14 +309,18 @@ final class UsageHistory {
             LocalProvider(id: $0.provider.id, kind: $0.provider.kind, account: $0.provider.account?.key)
         }
         let since = today.advanced(by: -OtherMacs.sharedDays, calendar: calendar)
-        let mine = providersWithHistory.flatMap { provider in
+        let rows = providersWithHistory.flatMap { provider in
             let rows = (histories[provider.id]?.rows ?? []).filter { $0.day >= since }
             return providers.first { $0.id == provider.id }.map { OtherMacs.rows(rows, of: $0) } ?? []
         }
         thisMacName = ThisMac.name
+        let mine = MacFile(
+            mac: ThisMac.id, name: thisMacName, rows: rows,
+            chats: providersWithHistory.flatMap { histories[$0.id]?.chats ?? [] }.filter { $0.day >= since }
+        )
         let result: Result<MacFolder.Exchange, MacFolder.Problem>
         do {
-            result = try await .success(macFolder.exchange(MacFile(mac: ThisMac.id, name: thisMacName, rows: mine)))
+            result = try await .success(macFolder.exchange(mine))
         } catch {
             result = .failure(error)
         }
@@ -360,6 +364,11 @@ final class UsageHistory {
         return UsageLedger(rows: thisMacLedger(scope).rows + otherMacs.flatMap { mac in
             mac.rows.filter { ids.contains($0.providerID) }
         })
+    }
+
+    /// Every day of every Mac there is something to say about, in no order.
+    var chats: [ChatDay] {
+        providersWithHistory.flatMap { histories[$0.id]?.chats ?? [] } + otherMacs.flatMap(\.chats)
     }
 
     /// The only rows that know their project.

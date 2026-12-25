@@ -145,7 +145,8 @@ final class YourYear {
         }
         return YearFacts(
             year: year, ledger: history.ledger(.all), thisMac: history.thisMacLedger(.all),
-            coverageStart: history.coverageStart(.all), plans: plans, today: history.today, calendar: history.calendar
+            chats: history.chats, coverageStart: history.coverageStart(.all), plans: plans, today: history.today,
+            calendar: history.calendar
         )
     }
 

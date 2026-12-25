@@ -12,10 +12,10 @@ struct YearImage: View {
         ZStack(alignment: .topLeading) {
             Image(decorative: liquid, scale: ShareRenderer.scale)
                 .resizable()
-            Text("\(YearScript.tokens(facts.tokens).unit) in \(String(facts.year))")
-                .font(font(66))
+            Text(caption)
+                .font(font(facts.profile == nil ? 66 : 57))
                 .tracking(-0.8)
-                .offset(x: 54, y: 556)
+                .offset(x: 54, y: facts.profile == nil ? 556 : 562)
             VStack(alignment: .leading, spacing: 37) {
                 ForEach(stats, id: \.label) { stat in
                     VStack(alignment: .leading, spacing: 0) {
@@ -33,8 +33,14 @@ struct YearImage: View {
                 .tracking(-0.3)
                 .offset(x: 938, y: 597)
         }
-        .foregroundStyle(.black)
+        .foregroundStyle(facts.profile?.look.isDark == true ? .white : .black)
         .frame(width: Self.size.width, height: Self.size.height)
+    }
+
+    /// With a profile the liquid is its name, so the tokens are down here.
+    private var caption: String {
+        let tokens = YearScript.tokens(facts.tokens)
+        return "\(facts.profile == nil ? "" : "\(tokens.word) ")\(tokens.unit) in \(facts.year)"
     }
 
     private var stats: [(value: String, label: String)] {
@@ -51,15 +57,21 @@ struct YearImage: View {
     }
 
     static func make(_ facts: YearFacts, renderer: LiquidRenderer, calendar: Calendar) async -> CGImage? {
-        let word = YearScript.tokens(facts.tokens).word
+        let word = facts.profile?.name ?? YearScript.tokens(facts.tokens).word
         guard let measured = renderer.words[word] else { return nil }
         // As big as fits left of the numbers, from the edge the text starts at.
         let height = size.height, left = (54 - size.width / 2) / height
         let width = min(1.78, 1.2 / (measured.maxX - measured.minX))
         var frame = still()
         frame.arriving = LiquidFrame.Word(text: word, x: left - measured.minX * width, y: 0.429, width: width)
-        frame.seed = 2
-        frame.nextSeed = 2
+        let seed = facts.profile == nil ? 2 : 0.3
+        frame.seed = seed
+        frame.nextSeed = seed
+        if let look = facts.profile?.look {
+            frame.palette = look.palette
+            frame.nextPalette = look.palette
+            frame.material = look.material
+        }
         frame.time = 4
         let scale = ShareRenderer.scale
         let liquid = await renderer.image(frame, width: Int(size.width * scale), height: Int(size.height * scale))
