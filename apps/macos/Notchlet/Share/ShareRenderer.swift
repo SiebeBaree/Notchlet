@@ -2,14 +2,15 @@ import AppKit
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// `ImageRenderer` at 2x, so the image is 2400 by 1350 pixels.
+/// Turns the images people share into a PNG, off the screen.
 enum ShareRenderer {
+    /// The share view's image is 2400 by 1350 pixels.
     static let scale: CGFloat = 2
 
     /// Drawn into an 8-bit RGB bitmap of our own: `cgImage` hands back 16
     /// bits per channel with alpha, which made a 10 MB PNG that took a
     /// second to encode.
-    static func image(_ view: ShareImage) -> CGImage? {
+    static func image(_ view: some View) -> CGImage? {
         let renderer = ImageRenderer(content: view)
         renderer.isOpaque = true
         var image: CGImage?
@@ -53,15 +54,23 @@ enum ShareRenderer {
         "Notchlet usage \(HistoryCopy.shortDay(today, calendar: calendar)).png"
     }
 
-    /// Calls back only when a file was written.
-    static func save(_ png: Data, fileName: String, from window: NSWindow, completion: @escaping () -> Void) {
+    /// Calls back only when a file was written. Without a window to hang
+    /// from, as in the notch, the panel floats over everything.
+    static func save(_ png: Data, fileName: String, from window: NSWindow?, completion: @escaping () -> Void) {
         let panel = NSSavePanel()
         panel.allowedContentTypes = [.png]
         panel.nameFieldStringValue = fileName
         panel.directoryURL = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first
-        panel.beginSheetModal(for: window) { response in
+        let finish = { (response: NSApplication.ModalResponse) in
             guard response == .OK, let url = panel.url, (try? png.write(to: url)) != nil else { return }
             completion()
+        }
+        if let window {
+            panel.beginSheetModal(for: window, completionHandler: finish)
+        } else {
+            NSApp.activate(ignoringOtherApps: true)
+            panel.level = .popUpMenu
+            panel.begin(completionHandler: finish)
         }
     }
 }

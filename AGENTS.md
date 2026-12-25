@@ -14,7 +14,7 @@ The two apps share no code or tooling, so the root has no workspace setup. Each 
 
 CodexBar and OpenUsage put usage in the menu bar. Notchlet is different in ways that shape every decision:
 
-- **It is in the notch.** No dock icon, no menu bar item, no window. The notch shows nothing until hovered, then everything happens inside its shape. A feature that needs its own window (the share editor is the one exception) is probably wrong.
+- **It is in the notch.** No dock icon, no menu bar item, no window. The notch shows nothing until hovered, then everything happens inside its shape. A feature that needs its own window (the share editor and the show of Your 2026 are the exceptions) is probably wrong.
 - **It costs nothing while closed.** The panel window is sized to the notch itself while collapsed, so mouse movement anywhere else never reaches the app. Anything that animates while the notch is closed goes through Core Animation, never SwiftUI state. Measured idle CPU is zero and stays zero.
 - **It never spends usage or touches the login.** Limits come from the same endpoints the CLIs read, with the credentials they already saved. Keychain items are read through `/usr/bin/security` so macOS never prompts. Only Claude Code's token is ever refreshed, and only after it expired, using Claude Code's own lock protocol so a running Claude Code is never signed out. An expired Codex token is renewed by Codex itself, when Notchlet asks `codex app-server` for the limits.
 - **It reads the history the CLIs already keep.** No Notchlet cloud, no account, no telemetry of usage numbers. Claude Code's transcripts, Codex's rollouts, OpenCode's database and Antigravity's transcripts are rolled into one row per day, model and project, and finished days are sealed into Notchlet's own archive because Claude Code deletes transcripts after 30 days. Counting other Macs is opt-in: each Mac writes its daily totals to one file of its own in the user's iCloud Drive, without project names.
@@ -41,6 +41,7 @@ Siebe's words, which are the words for user-facing text, plans and PR descriptio
 | run out, empty (the pace verdict: Plenty, On pace, Empty 1h early) | `BurnProjection` | pace, burn rate in prose |
 | main view (the gauges you picked, edited in place) | `MainViewLayout`, `MainViewEditor` | dashboard, home |
 | the PNG, the image | `ShareCard` | card |
+| Your 2026 (the show of a year, its question and its image) | `YourYear`, `YearShow`, `YearFacts` | Wrapped, recap |
 | secret scanner, secrets, keys | `SecretScanner`, `SecretFinding` | leaks, findings in prose |
 | notification (news about a limit) | `UsageAlerts`, `UsageAlertNotice` | alert in prose |
 | saved reset (a limit reset the provider lets you use later) | `SavedReset` | banked reset, credit |

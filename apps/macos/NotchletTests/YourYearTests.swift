@@ -1,0 +1,226 @@
+import Foundation
+@testable import Notchlet
+import simd
+import Testing
+
+private let calendar: Calendar = {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = TimeZone(identifier: "UTC")!
+    calendar.locale = Locale(identifier: "en_US")
+    return calendar
+}()
+
+struct YearFactsTests {
+    private static let claude = "claude-code"
+
+    private static func row(
+        _ day: String, provider: String = claude, model: String? = "claude-opus-5", output: Int = 1_000_000,
+        project: String? = nil
+    ) -> DailyUsage {
+        DailyUsage(
+            day: TestSupport.day(day), providerID: provider, model: model, requests: 1,
+            tokens: TokenCount(output: output), project: project
+        )
+    }
+
+    private func plans(_ prices: [(day: String, provider: String, price: Double?)]) -> PlanLog {
+        var plans = PlanLog()
+        for (day, provider, price) in prices {
+            _ = plans.note(UsagePlan(name: "Plan", monthlyPrice: price), of: provider, on: TestSupport.day(day))
+        }
+        return plans
+    }
+
+    private func facts(
+        _ rows: [DailyUsage], since start: String = "2026-09-02", plans: PlanLog = PlanLog(),
+        today: String = "2026-12-31"
+    ) -> YearFacts? {
+        let ledger = UsageLedger(rows: rows)
+        return YearFacts(
+            year: 2026, ledger: ledger, thisMac: ledger, coverageStart: TestSupport.day(start), plans: plans,
+            today: TestSupport.day(today), calendar: calendar
+        )
+    }
+
+    @Test func leavesOutOtherYears() throws {
+        let facts = try #require(facts([
+            Self.row("2025-12-30", output: 9_000_000),
+            Self.row("2026-11-17", output: 3_000_000),
+            Self.row("2026-11-18", output: 1_000_000),
+            Self.row("2027-01-01", output: 5),
+        ], since: "2025-12-01", today: "2027-01-01"))
+        #expect(facts.tokens == 4_000_000)
+        #expect(facts.biggestDay == TestSupport.day("2026-11-17"))
+        #expect(!facts.nextYearIsUntouched)
+    }
+
+    @Test func needsAWeekOfHistory() {
+        let rows = [Self.row("2026-12-28")]
+        #expect(facts(rows, since: "2026-12-26") == nil)
+        #expect(facts(rows, since: "2026-12-25") != nil)
+        #expect(facts([], since: "2026-09-02") == nil)
+    }
+
+    @Test func leavesOutAStreakUnderFiveDaysAndASingleProject() throws {
+        let four = (1 ... 4).map { Self.row("2026-10-0\($0)", project: "app") }
+        #expect(try #require(facts(four)).streak == nil)
+        #expect(try #require(facts(four)).projects.isEmpty)
+
+        let five = four + [Self.row("2026-10-05", output: 2_000_000, project: "web")]
+        #expect(try #require(facts(five)).streak == 5)
+        #expect(try #require(facts(five)).projects == [.init(name: "app", share: 1), .init(name: "web", share: 0.5)])
+    }
+
+    /// A million tokens of Opus 5 output is $25.
+    @Test func paidIsThePlanTimesTheMonthsItCounts() throws {
+        let rows = ["2026-09-20", "2026-10-01", "2026-12-04"].map { Self.row($0, output: 10_000_000) }
+        let facts = try #require(facts(rows, plans: plans([("2026-12-29", Self.claude, 100)])))
+        let worth = try #require(facts.worth)
+        #expect(worth.paid == 400)
+        #expect(abs(worth.atAPIPrices - 750) < 0.01)
+        #expect(worth.since == TestSupport.day("2026-09-20"))
+        #expect(worth.multiple == "1.9x")
+    }
+
+    @Test func aNewPlanCountsFromItsOwnMonth() throws {
+        let log = plans([("2026-10-10", Self.claude, 20), ("2026-11-12", Self.claude, 200)])
+        let facts = try #require(facts([Self.row("2026-10-01", output: 50_000_000)], plans: log))
+        #expect(facts.worth?.paid == 420)
+    }
+
+    @Test func aPlanWithoutAPriceStaysOutOfBothAmounts() throws {
+        let rows = [
+            Self.row("2026-12-01", output: 10_000_000),
+            Self.row("2026-12-01", provider: "codex", model: "gpt-5.5", output: 10_000_000),
+        ]
+        let log = plans([("2026-12-29", Self.claude, 100), ("2026-12-29", "codex", nil)])
+        let facts = try #require(facts(rows, plans: log))
+        let worth = try #require(facts.worth)
+        #expect(worth.paid == 100)
+        #expect(abs(worth.atAPIPrices - 250) < 0.01)
+    }
+
+    @Test func gettingLessThanYouPaidIsNotMentioned() throws {
+        let log = plans([("2026-12-29", Self.claude, 200)])
+        #expect(try #require(facts([Self.row("2026-12-01")], plans: log)).worth == nil)
+        #expect(try #require(facts([Self.row("2026-12-01")])).worth == nil)
+    }
+
+    @Test func onlyAChangeOfPriceIsNews() {
+        var log = PlanLog()
+        let plan = UsagePlan(name: "Claude Pro", monthlyPrice: 20)
+        let isNews = [(Self.claude, "2026-12-29"), (Self.claude, "2026-12-30"), ("codex", "2026-12-30")].map {
+            log.note(plan, of: $0.0, on: TestSupport.day($0.1))
+        }
+        #expect(isNews == [true, false, true])
+    }
+}
+
+struct YearQuestionTests {
+    private func due(_ date: String, _ memory: YearQuestion.Memory = .init()) -> YearQuestion? {
+        YearQuestion.due(at: TestSupport.date(date), memory: memory, calendar: calendar)
+    }
+
+    private func next(_ date: String, _ memory: YearQuestion.Memory = .init()) -> Date? {
+        YearQuestion.next(after: TestSupport.date(date), memory: memory, calendar: calendar)
+    }
+
+    @Test func asksOnTheLastDayAndOnceMoreOnTheFirst() {
+        #expect(due("2026-12-30T12:00:00Z") == nil)
+        #expect(due("2026-12-31T09:59:00Z") == nil)
+        #expect(due("2026-12-31T10:00:00Z") == YearQuestion(year: 2026, isLast: false))
+        #expect(due("2027-01-01T10:00:00Z") == YearQuestion(year: 2026, isLast: true))
+        #expect(due("2027-01-02T10:00:00Z") == nil)
+    }
+
+    @Test func asksEachQuestionOnceAndNoneAfterPlaying() {
+        let asked = YearQuestion.Memory(askedYear: 2026)
+        #expect(due("2026-12-31T15:00:00Z", asked) == nil)
+        #expect(due("2027-01-01T15:00:00Z", asked) != nil)
+        let done = YearQuestion.Memory(askedYear: 2026, doneYear: 2026)
+        #expect(due("2027-01-01T15:00:00Z", done) == nil)
+        #expect(due("2027-12-31T15:00:00Z", done) == YearQuestion(year: 2027, isLast: false))
+    }
+
+    @Test func knowsWhenToLookAgain() {
+        #expect(next("2026-09-01T00:00:00Z") == TestSupport.date("2026-12-31T10:00:00Z"))
+        #expect(next("2026-12-31T11:00:00Z") == TestSupport.date("2026-12-31T11:00:00Z"))
+        #expect(next("2026-12-31T11:00:00Z", .init(askedYear: 2026)) == TestSupport.date("2027-01-01T10:00:00Z"))
+        #expect(next("2027-01-01T11:00:00Z", .init(doneYear: 2026)) == TestSupport.date("2027-12-31T10:00:00Z"))
+    }
+
+    @Test func theHistoricViewOffersItThroughJanuary() {
+        #expect(YearQuestion.offeredYear(on: TestSupport.day("2026-12-30")) == nil)
+        #expect(YearQuestion.offeredYear(on: TestSupport.day("2026-12-31")) == 2026)
+        #expect(YearQuestion.offeredYear(on: TestSupport.day("2027-01-31")) == 2026)
+        #expect(YearQuestion.offeredYear(on: TestSupport.day("2027-02-01")) == nil)
+    }
+}
+
+struct YearShowTests {
+    private static let full = YearFacts.sample
+    private static let bare = YearFacts(
+        year: 2026, tokens: 640_000, topModel: nil, projects: [], biggestDay: TestSupport.day("2026-12-28"),
+        streak: nil, worth: nil, nextYearIsUntouched: false
+    )
+
+    @Test func aSceneWithNothingToSayIsNotInIt() {
+        let script = YearScript(Self.bare, calendar: calendar)
+        #expect(script.scenes.map(\.name) == [
+            .drop, .year, .count, .count, .count, .tokens, .biggestDay, .lastDay, .newYear, .thanks, .gone,
+        ])
+        #expect(script.sentences.map(\.text) == [
+            "thousand tokens", "was your biggest day", "Happy new year", "for using Notchlet",
+        ])
+    }
+
+    @Test func countsUpInRoundNumbers() {
+        #expect(YearScript.countUp(to: "4.1") == ["1", "2", "3"])
+        #expect(YearScript.countUp(to: "312") == ["100", "200"])
+        #expect(YearScript.countUp(to: "9.8") == ["3", "5", "8"])
+        #expect(YearScript.countUp(to: "1.2").isEmpty)
+        #expect(YearScript.tokens(4_100_000_000) == ("4.1", "billion tokens"))
+    }
+
+    /// The shader has room for so many, and a value that is not a number
+    /// blacks out the screen.
+    @Test(arguments: [true, false])
+    func everyFrameCanBeDrawn(isFull: Bool) {
+        let show = show(isFull ? Self.full : Self.bare)
+        for time in stride(from: -0.6, through: show.end, by: 0.04) {
+            let frame = show.frame(at: time, pointer: SIMD3(0.2, 0.4, 1))
+            #expect(frame.balls.count <= LiquidFrame.maxBalls, "at \(time)")
+            #expect(frame.balls.allSatisfy { $0.sum().isFinite }, "at \(time)")
+            #expect(frame.arriving.map { ($0.x + $0.y + $0.width + $0.melted).isFinite } ?? true, "at \(time)")
+        }
+    }
+
+    /// It swells and falls in one motion.
+    @Test func theFirstDropNeverJumps() {
+        let show = show(Self.full), step = 1.0 / 60
+        let bottoms = stride(from: step, to: YearScript.burst, by: step).map { time in
+            show.frame(at: time).balls.map { $0.y + $0.z }.max() ?? 0
+        }
+        let speeds = zip(bottoms.dropFirst(), bottoms).map { ($0 - $1) / step }
+        let jolts = zip(speeds.dropFirst(), speeds).map { abs($0 - $1) }
+        #expect((speeds.max() ?? 0) < 2.5)
+        #expect((jolts.max() ?? 0) < 0.15)
+    }
+
+    private func show(_ facts: YearFacts) -> YearShow {
+        let script = YearScript(facts, calendar: calendar)
+        return YearShow(
+            script: script, words: Dictionary(uniqueKeysWithValues: script.words.map { ($0.text, Self.bar) }),
+            screen: CGSize(width: 1512, height: 982), notch: CGSize(width: 185, height: 32)
+        )
+    }
+
+    /// Stands in for every word, which the graphics card would measure.
+    private static let bar: LiquidWord = {
+        let width = LiquidWord.maskWidth, height = LiquidWord.maskHeight
+        return LiquidWord(distances: (0 ..< width * height).map { index in
+            let x = abs(Double(index % width) - 512) - 400, y = abs(Double(index / width) - 256) - 60
+            return Float(max(x, y) / Double(width))
+        })
+    }()
+}

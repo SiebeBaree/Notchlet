@@ -20,6 +20,7 @@ struct NotchSettingsView: View {
     let waits: AgentWaits
     let placement: NotchPlacement
     let shortcut: OpenShortcut
+    let year: YourYear
     let editMainView: () -> Void
 
     /// The keys Analytics, SecretScanner and UsageStore read.
@@ -44,6 +45,7 @@ struct NotchSettingsView: View {
         waits: AgentWaits,
         placement: NotchPlacement,
         shortcut: OpenShortcut,
+        year: YourYear,
         editMainView: @escaping () -> Void
     ) {
         self.store = store
@@ -54,6 +56,7 @@ struct NotchSettingsView: View {
         self.waits = waits
         self.placement = placement
         self.shortcut = shortcut
+        self.year = year
         self.editMainView = editMainView
         _autoChecksForUpdates = State(initialValue: updater.automaticallyChecksForUpdates)
     }
@@ -312,7 +315,9 @@ struct NotchSettingsView: View {
         /// notch.
         private func fire(_ trigger: DebugTrigger) {
             notice = "\(trigger.title) fires in 3s, move the mouse out"
-            let targets = DebugTrigger.Targets(store: store, scanner: scanner, alerts: alerts, waits: waits)
+            let targets = DebugTrigger.Targets(
+                store: store, scanner: scanner, alerts: alerts, waits: waits, year: year
+            )
             Task {
                 try? await Task.sleep(for: .seconds(3))
                 trigger.fire(targets)

@@ -14,6 +14,7 @@ final class NotchWindowController: NSWindowController {
     private let waits: AgentWaits
     private let placement: NotchPlacement
     private let shortcut: OpenShortcut
+    private let year: YourYear
     private let share: (UsageHistory.Scope) -> Void
     private let panel = NotchPanel()
     private var notchSize = NotchGeometry.fallbackNotchSize
@@ -30,6 +31,7 @@ final class NotchWindowController: NSWindowController {
         waits: AgentWaits,
         placement: NotchPlacement,
         shortcut: OpenShortcut,
+        year: YourYear,
         share: @escaping (UsageHistory.Scope) -> Void
     ) {
         self.store = store
@@ -40,6 +42,7 @@ final class NotchWindowController: NSWindowController {
         self.waits = waits
         self.placement = placement
         self.shortcut = shortcut
+        self.year = year
         self.share = share
 
         super.init(window: panel)
@@ -58,7 +61,7 @@ final class NotchWindowController: NSWindowController {
         fatalError("init(coder:) is not supported")
     }
 
-    private static func notchSize(of screen: NSScreen) -> CGSize {
+    static func notchSize(of screen: NSScreen) -> CGSize {
         let topInset = screen.safeAreaInsets.top
         guard topInset > 0,
               let left = screen.auxiliaryTopLeftArea,
@@ -79,6 +82,7 @@ final class NotchWindowController: NSWindowController {
             waits: waits,
             placement: placement,
             shortcut: shortcut,
+            year: year,
             notchSize: notchSize,
             resizePanel: { [weak self] expanded, waiting in self?.setPanelState(expanded: expanded, waiting: waiting) },
             share: share
