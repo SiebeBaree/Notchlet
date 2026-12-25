@@ -31,7 +31,7 @@ struct YearFactsTests {
         return plans
     }
 
-    private func facts(
+    private func yearFacts(
         _ rows: [DailyUsage], since start: String = "2026-09-02", plans: PlanLog = PlanLog(),
         today: String = "2026-12-31"
     ) -> YearFacts? {
@@ -43,7 +43,7 @@ struct YearFactsTests {
     }
 
     @Test func leavesOutOtherYears() throws {
-        let facts = try #require(facts([
+        let facts = try #require(yearFacts([
             Self.row("2025-12-30", output: 9_000_000),
             Self.row("2026-11-17", output: 3_000_000),
             Self.row("2026-11-18", output: 1_000_000),
@@ -56,25 +56,28 @@ struct YearFactsTests {
 
     @Test func needsAWeekOfHistory() {
         let rows = [Self.row("2026-12-28")]
-        #expect(facts(rows, since: "2026-12-26") == nil)
-        #expect(facts(rows, since: "2026-12-25") != nil)
-        #expect(facts([], since: "2026-09-02") == nil)
+        #expect(yearFacts(rows, since: "2026-12-26") == nil)
+        #expect(yearFacts(rows, since: "2026-12-25") != nil)
+        #expect(yearFacts([], since: "2026-09-02") == nil)
     }
 
     @Test func leavesOutAStreakUnderFiveDaysAndASingleProject() throws {
         let four = (1 ... 4).map { Self.row("2026-10-0\($0)", project: "app") }
-        #expect(try #require(facts(four)).streak == nil)
-        #expect(try #require(facts(four)).projects.isEmpty)
+        #expect(try #require(yearFacts(four)).streak == nil)
+        #expect(try #require(yearFacts(four)).projects.isEmpty)
 
         let five = four + [Self.row("2026-10-05", output: 2_000_000, project: "web")]
-        #expect(try #require(facts(five)).streak == 5)
-        #expect(try #require(facts(five)).projects == [.init(name: "app", share: 1), .init(name: "web", share: 0.5)])
+        #expect(try #require(yearFacts(five)).streak == 5)
+        #expect(try #require(yearFacts(five)).projects == [
+            .init(name: "app", share: 1),
+            .init(name: "web", share: 0.5),
+        ])
     }
 
     /// A million tokens of Opus 5 output is $25.
     @Test func paidIsThePlanTimesTheMonthsItCounts() throws {
         let rows = ["2026-09-20", "2026-10-01", "2026-12-04"].map { Self.row($0, output: 10_000_000) }
-        let facts = try #require(facts(rows, plans: plans([("2026-12-29", Self.claude, 100)])))
+        let facts = try #require(yearFacts(rows, plans: plans([("2026-12-29", Self.claude, 100)])))
         let worth = try #require(facts.worth)
         #expect(worth.paid == 400)
         #expect(abs(worth.atAPIPrices - 750) < 0.01)
@@ -86,14 +89,14 @@ struct YearFactsTests {
         let log = plans([
             ("2026-10-10", Self.claude, 20), ("2026-11-12", Self.claude, 200), ("2026-12-29", Self.claude, 200),
         ])
-        let facts = try #require(facts([Self.row("2026-10-01", output: 50_000_000)], plans: log))
+        let facts = try #require(yearFacts([Self.row("2026-10-01", output: 50_000_000)], plans: log))
         #expect(facts.worth?.paid == 420)
     }
 
     @Test func aPlanStopsCountingAfterTheMonthItWasLastSeen() throws {
         let log = plans([("2026-09-20", Self.claude, 100), ("2026-10-31", Self.claude, 100)])
         let rows = ["2026-09-20", "2026-12-01"].map { Self.row($0, output: 10_000_000) }
-        let facts = try #require(facts(rows, plans: log))
+        let facts = try #require(yearFacts(rows, plans: log))
         let worth = try #require(facts.worth)
         #expect(worth.paid == 200)
         #expect(abs(worth.atAPIPrices - 250) < 0.01)
@@ -105,7 +108,7 @@ struct YearFactsTests {
             Self.row("2026-12-01", provider: "codex", model: "gpt-5.5", output: 10_000_000),
         ]
         let log = plans([("2026-12-29", Self.claude, 100), ("2026-12-29", "codex", nil)])
-        let facts = try #require(facts(rows, plans: log))
+        let facts = try #require(yearFacts(rows, plans: log))
         let worth = try #require(facts.worth)
         #expect(worth.paid == 100)
         #expect(abs(worth.atAPIPrices - 250) < 0.01)
@@ -113,14 +116,14 @@ struct YearFactsTests {
 
     @Test func gettingLessThanYouPaidIsNotMentioned() throws {
         let log = plans([("2026-12-29", Self.claude, 200)])
-        #expect(try #require(facts([Self.row("2026-12-01")], plans: log)).worth == nil)
-        #expect(try #require(facts([Self.row("2026-12-01")])).worth == nil)
+        #expect(try #require(yearFacts([Self.row("2026-12-01")], plans: log)).worth == nil)
+        #expect(try #require(yearFacts([Self.row("2026-12-01")])).worth == nil)
     }
 
     /// A new Mac next to one with a whole year.
     @Test func startsAtTheFirstDayAnyMacKnows() throws {
         let rows = [Self.row("2026-03-01"), Self.row("2026-12-28")]
-        #expect(try #require(facts(rows, since: "2026-12-26")).tokens == 2_000_000)
+        #expect(try #require(yearFacts(rows, since: "2026-12-26")).tokens == 2_000_000)
     }
 
     /// The last day it plays in the longest year.
