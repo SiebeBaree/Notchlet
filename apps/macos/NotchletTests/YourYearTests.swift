@@ -216,17 +216,18 @@ struct YearQuestionTests {
 nonisolated struct YearShowTests {
     private static let full = YearFacts.sample
     private static let bare = YearFacts(
-        year: 2026, tokens: 640_000, topModel: nil, projects: [], biggestDay: DayKey(year: 2026, month: 12, day: 28),
+        year: 2026, tokens: 28_400_000, topModel: nil, projects: [], biggestDay: DayKey(year: 2026, month: 12, day: 28),
         streak: nil, worth: nil, nextYearIsUntouched: false
     )
 
     @Test func aSceneWithNothingToSayIsNotInIt() {
         let script = YearScript(Self.bare, calendar: calendar)
         #expect(script.scenes.map(\.name) == [
-            .drop, .year, .count, .count, .count, .tokens, .biggestDay, .lastDay, .newYear, .thanks, .gone,
+            .drop, .year, .count, .count, .count, .count, .count, .tokens, .biggestDay, .lastDay, .newYear, .thanks,
+            .gone,
         ])
         #expect(script.sentences.map(\.text) == [
-            "thousand tokens", "was your biggest day", "Happy new year", "for using Notchlet",
+            "million tokens", "was your biggest day", "Happy new year", "for using Notchlet",
         ])
     }
 
@@ -257,28 +258,16 @@ nonisolated struct YearShowTests {
         #expect(swaps(2029) == false)
     }
 
-    @Test func countsUpToAnyNumber() {
-        func race(_ word: String) -> [String] { YearScript.countUp(to: word).race }
-        #expect(YearScript.countUp(to: "4.1").steps == ["1", "2", "3"])
-        #expect(race("4.1").isEmpty)
-        #expect(race("28.4") == (4 ... 27).map(String.init))
-        #expect(YearScript.countUp(to: "1.2").steps == ["0.1", "0.2", "0.3"])
-        #expect(race("1.2") == ["0.4", "0.5", "0.6", "0.7", "0.8", "0.9", "1.0", "1.1"])
-
-        let hundreds = race("312").compactMap(Int.init)
-        #expect(hundreds.count == 24)
-        #expect(hundreds.last == 311)
-        #expect(zip(hundreds.dropFirst(), hundreds).allSatisfy { $0 > $1 })
+    @Test func countsUpInEvenSteps() {
+        #expect(YearScript.countUp(to: "28.4") == ["5", "10", "15", "20", "25"])
+        #expect(YearScript.countUp(to: "4.1") == ["1", "2", "3"])
+        #expect(YearScript.countUp(to: "1.2") == ["0.2", "0.4", "0.6", "0.8", "1"])
+        #expect(YearScript.countUp(to: "312") == ["100", "200", "300"])
         #expect(YearScript.tokens(4_100_000_000) == ("4.1", "billion tokens"))
-    }
-
-    /// 3 stands still for a moment, and every number after it is on screen.
-    @Test func theRaceShowsEveryNumber() throws {
-        let scene = try #require(YearScript(Self.bare, calendar: calendar).scenes.last { $0.name == .count })
-        let shown = stride(from: scene.start, to: scene.end, by: 1.0 / 60).compactMap { scene.word(at: $0) }
-        #expect(scene.word(at: scene.start + scene.change) == "3")
-        #expect(scene.race.allSatisfy { shown.contains($0) })
-        #expect(scene.word(at: scene.end + 1) == scene.race.last)
+        #expect(YearScript.countUp(to: "0").isEmpty)
+        let others = (10 ... 9990).map { String(Double($0) / 10) }
+            .filter { !(3 ... 5).contains(YearScript.countUp(to: $0).count) }
+        #expect(others.isEmpty)
     }
 
     /// The shader has room for so many, and a value that is not a number
