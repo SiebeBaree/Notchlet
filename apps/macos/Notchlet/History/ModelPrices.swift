@@ -295,7 +295,7 @@ nonisolated enum ModelPrices {
             cacheWrite1h: 0.25
         ),
 
-        // Open models OpenCode Go hosts, at its rates, checked December 22, 2026:
+        // Open models OpenCode Go hosts, at its rates, checked December 26, 2026:
         // https://opencode.ai/inference/go/v1/models
         // DeepSeek doubles weekday peak hours (UTC), which daily totals cannot see.
         "deepseek-v4.1-flash": ModelPrice(
@@ -315,6 +315,13 @@ nonisolated enum ModelPrices {
         "glm-5.3-fast": ModelPrice(input: 2.8, output: 8.8, cacheRead: 0.52, cacheWrite5m: 2.8, cacheWrite1h: 2.8),
         "glm-5.4": ModelPrice(input: 1.4, output: 4.4, cacheRead: 0.26, cacheWrite5m: 1.4, cacheWrite1h: 1.4),
         "kimi-k3.1-pro-fast": ModelPrice(input: 4, output: 20, cacheRead: 0.4, cacheWrite5m: 4, cacheWrite1h: 4),
+        "kimi-k3.2-flash": ModelPrice(
+            input: 0.3,
+            output: 1.2,
+            cacheRead: 0.006,
+            cacheWrite5m: 0.3,
+            cacheWrite1h: 0.3
+        ),
         "minimax-m4": ModelPrice(input: 0.8, output: 3.1, cacheRead: 0.05, cacheWrite5m: 0.8, cacheWrite1h: 0.8),
         "muse-ember-1.1": ModelPrice(
             input: 0.07,
@@ -324,6 +331,8 @@ nonisolated enum ModelPrices {
             cacheWrite1h: 0.07
         ),
         "qwen4-max": ModelPrice(input: 1.5, output: 4.5, cacheRead: 0.075, cacheWrite5m: 1.875, cacheWrite1h: 3),
+        "subq-savant-1.4": ModelPrice(input: 0.1, output: 0.5, cacheRead: 0.01, cacheWrite5m: 0.1, cacheWrite1h: 0.1),
+        "subq-savant-1.5": ModelPrice(input: 0.1, output: 0.5, cacheRead: 0.01, cacheWrite5m: 0.1, cacheWrite1h: 0.1),
     ]
 
     /// Promotions with a published end. Usage from `from` on pays `price`, so

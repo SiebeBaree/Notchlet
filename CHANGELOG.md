@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.1.2
+
+- Add Kimi K3.2 Flash, SubQ Savant 1.4 and SubQ Savant 1.5 pricing. The
+  historic view uses it when OpenCode Go runs them without reporting a cost.
+
 ## 1.1.1
 
 - Use far less memory and battery. Notchlet held on to the memory it needed to
