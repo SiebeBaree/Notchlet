@@ -4,3 +4,7 @@ allowBuilds:
     esbuild: true
     sharp: true
     unrs-resolver: true
+overrides:
+    "@esbuild-kit/core-utils>esbuild": ^0.25.0
+    "@sentry/bundler-plugins>glob": ^14.0.6
+    tinypool: ^2.1.2
