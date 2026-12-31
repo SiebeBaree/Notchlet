@@ -45,7 +45,7 @@ nonisolated struct ModelPrice: Hashable, Sendable {
 /// unpriced model is named in the pane instead. Kept by hand because the
 /// public catalogs lag new models by weeks. Standard short-context rates;
 /// daily token totals cannot determine per-request context or service tiers.
-/// Latest OpenAI and Anthropic model rates checked December 22, 2026:
+/// Latest OpenAI and Anthropic model rates checked December 31, 2026:
 /// https://developers.openai.com/api/docs/pricing
 /// https://platform.claude.com/docs/en/about-claude/pricing
 nonisolated enum ModelPrices {
@@ -295,7 +295,7 @@ nonisolated enum ModelPrices {
             cacheWrite1h: 0.25
         ),
 
-        // Open models OpenCode Go hosts, at its rates, checked December 26, 2026:
+        // Open models OpenCode Go hosts, at its rates, checked December 31, 2026:
         // https://opencode.ai/inference/go/v1/models
         // DeepSeek doubles weekday peak hours (UTC), which daily totals cannot see.
         "deepseek-v4.1-flash": ModelPrice(
@@ -314,6 +314,14 @@ nonisolated enum ModelPrices {
         ),
         "glm-5.3-fast": ModelPrice(input: 2.8, output: 8.8, cacheRead: 0.52, cacheWrite5m: 2.8, cacheWrite1h: 2.8),
         "glm-5.4": ModelPrice(input: 1.4, output: 4.4, cacheRead: 0.26, cacheWrite5m: 1.4, cacheWrite1h: 1.4),
+        // Hy4.1 Flash. OpenCode kept the old name when Tencent updated it.
+        "hy4-flash": ModelPrice(
+            input: 0.07,
+            output: 0.281,
+            cacheRead: 0.003,
+            cacheWrite5m: 0.07,
+            cacheWrite1h: 0.07
+        ),
         "kimi-k3.1-pro-fast": ModelPrice(input: 4, output: 20, cacheRead: 0.4, cacheWrite5m: 4, cacheWrite1h: 4),
         "kimi-k3.2-flash": ModelPrice(
             input: 0.3,

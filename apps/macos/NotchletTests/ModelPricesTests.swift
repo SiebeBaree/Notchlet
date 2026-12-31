@@ -225,6 +225,7 @@ struct ModelPricesTests {
         let costs = [
             "glm-5.3-fast": 14.92,
             "glm-5.4": 7.46,
+            "hy4-flash": 0.424,
             "kimi-k3.1-pro-fast": 28.4,
             "kimi-k3.2-flash": 1.806,
             "minimax-m4": 4.75,

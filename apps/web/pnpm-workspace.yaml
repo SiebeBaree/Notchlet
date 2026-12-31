@@ -6,5 +6,5 @@ allowBuilds:
     unrs-resolver: true
 overrides:
     "@esbuild-kit/core-utils>esbuild": ^0.25.0
-    "@sentry/bundler-plugins>glob": ^14.0.6
+    "@sentry/bundler-plugins>glob": ^15.0.14
     tinypool: ^2.1.2
