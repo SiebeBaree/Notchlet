@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.1.3
+
+- Fix security holes in the updater and the secret scanner. Sparkle 2.11.2 and
+  betterleaks 1.10.1 replace versions with published vulnerabilities. Notchlet
+  now also refuses updates that come as an installer package, because it only
+  ships disk images. The secret scanner reads your chats once more with its
+  new rules.
+- Add Hy4.1 Flash pricing. The historic view uses it when OpenCode Go runs the
+  model without reporting a cost.
+
 ## 1.1.2
 
 - Add Kimi K3.2 Flash, SubQ Savant 1.4 and SubQ Savant 1.5 pricing. The
