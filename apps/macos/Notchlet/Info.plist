@@ -26,5 +26,9 @@
 	<true/>
 	<key>SUScheduledCheckInterval</key>
 	<integer>86400</integer>
+	<!-- Updates are DMGs. Sparkle checks no version on a .pkg, so a
+	     tampered feed could use one to downgrade the app. -->
+	<key>SUAllowsPackageUpdates</key>
+	<false/>
 </dict>
 </plist>

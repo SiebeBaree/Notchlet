@@ -109,7 +109,7 @@ nonisolated struct BetterleaksTests {
         [ "$1" = dir ] || exit 8
         shift
         printf 'scan\n' >> "$0.calls"
-        case "$1" in /tmp/clean-*) printf null; exit 0 ;; esac
+        case "$1" in /tmp/clean-*) printf '[]'; exit 0 ;; esac
         printf '['
         comma=''
         for file do

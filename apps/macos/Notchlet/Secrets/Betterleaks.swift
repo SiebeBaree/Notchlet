@@ -35,7 +35,7 @@ nonisolated enum Betterleaks {
 
     /// Lower confidence rules matched test fixtures far more than keys.
     private static let confidence = "high"
-    static var rulesVersion: String { "1.8.1/\(confidence)/\(disabledRules.joined(separator: ","))" }
+    static var rulesVersion: String { "1.10.1/\(confidence)/\(disabledRules.joined(separator: ","))" }
     private static let maxFileMegabytes = 256
     private static let timeoutSeconds = 600
 
@@ -122,8 +122,7 @@ nonisolated enum Betterleaks {
 
     /// Line numbers are 1-based; the file is empty for piped input.
     static func matches(from report: Data) throws -> [SecretMatch] {
-        // betterleaks writes null when a scan has no matches.
-        let findings = try JSONDecoder().decode([Finding]?.self, from: report) ?? []
+        let findings = try JSONDecoder().decode([Finding].self, from: report)
         return findings.map { finding in
             SecretMatch(
                 ruleID: finding.ruleID,
