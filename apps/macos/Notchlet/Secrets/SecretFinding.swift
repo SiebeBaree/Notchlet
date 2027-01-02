@@ -97,7 +97,8 @@ nonisolated struct SecretFinding: Codable, Identifiable, Equatable, Sendable {
     /// The noun phrase of "Found a Stripe Access Token, posing a risk to..."
     /// or "Detected an npm access token, which could...".
     static func kind(from description: String) -> String {
-        var text = String(description.split(separator: ",", maxSplits: 1).first ?? "")
+        var text = String(description
+            .prefix(upTo: description.firstRange(of: /,|\.\s/)?.lowerBound ?? description.endIndex))
         for verb in ["Detected", "Identified", "Discovered", "Found", "Uncovered"] where text.hasPrefix(verb + " ") {
             text.removeFirst(verb.count + 1)
             for article in ["an ", "a ", "the "] where text.hasPrefix(article) {

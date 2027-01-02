@@ -10,8 +10,8 @@
 
 set -euo pipefail
 
-VERSION=1.10.1
-SHA256=ca91eb3b006f15478411f235b5e2712fb15cea74f6701ebadc2364efe0af1403
+VERSION=2.0.3
+SHA256=66b4ee570aeb0a8183503c89f39c5f619a526756ddc07ceaf67e7903754b7fce
 
 cd "$(dirname "$0")/.."
 DEST=Vendor/betterleaks

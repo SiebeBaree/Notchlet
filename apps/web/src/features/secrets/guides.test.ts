@@ -13,6 +13,7 @@ describe("guideFor", () => {
         expect(guideFor("slack-bot-token")?.kind).toBeUndefined();
         expect(guideFor("gcp-service-account")?.kind).toBe("keypair");
         expect(guideFor("gcp-api-key")?.kind).toBeUndefined();
+        expect(guideFor("anthropic-oauth-access-token")?.name).toBe("Claude Code");
     });
 
     it("only matches on a word boundary", () => {

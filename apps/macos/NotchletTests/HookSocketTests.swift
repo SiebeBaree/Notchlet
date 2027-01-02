@@ -7,9 +7,11 @@ import Testing
 /// cannot vouch for.
 @MainActor
 struct HookSocketTests {
-    /// On a busy Mac the payload can come well after `nc` connected.
-    @Test(arguments: [Duration.zero, .milliseconds(700)])
-    func scriptDeliversHeaderAndPayloadAndReturnsPromptly(payloadDelay: Duration) async throws {
+    /// On a busy Mac the payload can come well after `nc` connected. The
+    /// shell sends it, because this process can stall for longer than the
+    /// socket waits while every other test runs.
+    @Test(arguments: [0, 0.7])
+    func scriptDeliversHeaderAndPayloadAndReturnsPromptly(payloadDelay: Double) async throws {
         // Short on purpose: socket paths are capped at 104 bytes.
         let home = URL(filePath: "/tmp/nl-\(UInt32.random(in: 0 ... 0xFFFF_FFFF))")
         try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
@@ -19,22 +21,17 @@ struct HookSocketTests {
         let socket = HookSocket(path: installer.socketPath)
         defer { socket.stop() }
 
-        // A script that dies before reading would turn the write below into
-        // a SIGPIPE that takes the test host with it.
-        signal(SIGPIPE, SIG_IGN)
         let received = AsyncStream<Data>.makeStream()
         try socket.start { data in received.continuation.yield(data) }
 
         let process = Process()
         process.executableURL = URL(filePath: "/bin/sh")
-        process.arguments = [installer.scriptURL.path, "claude-code"]
+        process.arguments = [
+            "-c", #"(sleep "$1"; printf %s "$2") | /bin/sh "$0" claude-code"#, installer.scriptURL.path,
+            String(payloadDelay), #"{"session_id":"s1","hook_event_name":"Stop","cwd":"/tmp"}"#,
+        ]
         process.environment = ["HOME": home.path, "PATH": "/usr/bin:/bin", "__CFBundleIdentifier": "com.t3tools.t3code"]
-        let stdin = Pipe()
-        process.standardInput = stdin
         try process.run()
-        try await Task.sleep(for: payloadDelay)
-        stdin.fileHandleForWriting.write(Data(#"{"session_id":"s1","hook_event_name":"Stop","cwd":"/tmp"}"#.utf8))
-        try stdin.fileHandleForWriting.close()
 
         // Both waits have deadlines, so a broken socket or a stuck script
         // fails the test instead of hanging the run.

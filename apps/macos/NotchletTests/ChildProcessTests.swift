@@ -11,6 +11,14 @@ nonisolated struct ChildProcessTests {
         #expect(result.output == input)
     }
 
+    /// More than a pipe holds, from a tool that writes before it has read
+    /// everything.
+    @Test(.timeLimit(.minutes(1))) func collectsOutputWrittenDuringInput() async throws {
+        let input = Data(repeating: 65, count: 1024 * 1024)
+        let result = try await ChildProcess.run(URL(filePath: "/bin/cat"), [], input: input)
+        #expect(result.output == input)
+    }
+
     @Test func preservesNonzeroExitStatus() async throws {
         let result = try await ChildProcess.run(URL(filePath: "/bin/sh"), ["-c", "exit 7"])
         #expect(result.status == 7)
@@ -35,7 +43,7 @@ nonisolated struct ChildProcessTests {
 
     @Test func earlyExitDuringInputThrowsWithoutTerminatingTheApp() async {
         await #expect(processExitsWith: .success) {
-            // The hook test ignores SIGPIPE globally. Only this isolated
+            // The test host could be ignoring SIGPIPE. Only this isolated
             // process can restore it without changing other running tests.
             signal(SIGPIPE, SIG_DFL)
             alarm(10)

@@ -3,13 +3,13 @@ import Foundation
 import Testing
 
 struct SecretFindingTests {
-    /// Two findings as betterleaks 1.8 reports them for `dir`, secrets and
+    /// Two findings as betterleaks 2.0 reports them for `fs`, secrets and
     /// paths made up, fields the app ignores left in.
     private let report = """
-    [
-     {"RuleID":"stripe-access-token","Description":"Found a Stripe Access Token, posing a risk to payment processing services and sensitive financial data.","StartLine":181,"EndLine":181,"StartColumn":2995,"EndColumn":3020,"Match":"sk_demo_4eC39HqLyjWDarjtT1zdp7dc","Secret":"sk_demo_4eC39HqLyjWDarjtT1zdp7dc","Attributes":{"confidence":"high","path":"/Users/me/.claude/projects/-Users-me-umber/c06c.jsonl","resource":"fs.content"},"Tags":[],"Fingerprint":"/Users/me/.claude/projects/-Users-me-umber/c06c.jsonl:stripe-access-token:181","File":"/Users/me/.claude/projects/-Users-me-umber/c06c.jsonl","SymlinkFile":"","Commit":"","Entropy":4.1,"Author":"","Email":"","Date":"","Message":""},
-     {"RuleID":"github-oauth","Description":"Discovered a GitHub OAuth Access Token, posing a risk of compromised GitHub account integrations and data leaks.","StartLine":3,"EndLine":3,"StartColumn":10,"EndColumn":50,"Match":"ghx_16C7e42F292c6912E7710c838347Ae178B4a","Secret":"ghx_16C7e42F292c6912E7710c838347Ae178B4a","Tags":[],"Fingerprint":"x","File":"","SymlinkFile":"","Commit":"","Entropy":3.9,"Author":"","Email":"","Date":"","Message":""}
-    ]
+    {"schema_version":"1","findings":[
+     {"rule_id":"stripe-access-token","rule_hash":"f739","description":"Found a Stripe Access Token, posing a risk to payment processing services and sensitive financial data.","confidence":"high","match":{"full":"sk_demo_4eC39HqLyjWDarjtT1zdp7dc","value":"sk_demo_4eC39HqLyjWDarjtT1zdp7dc","entropy":4.1,"fingerprint":"3272"},"attributes":{"resource":"fs.content"},"location":{"path":"/Users/me/.claude/projects/-Users-me-umber/c06c.jsonl","start_line":181,"end_line":181,"start_column":2995,"end_column":3020}},
+     {"rule_id":"github-oauth","rule_hash":"a1b2","description":"Discovered a GitHub OAuth Access Token, posing a risk of compromised GitHub account integrations and data leaks.","confidence":"high","match":{"full":"ghx_16C7e42F292c6912E7710c838347Ae178B4a","value":"ghx_16C7e42F292c6912E7710c838347Ae178B4a","entropy":3.9,"fingerprint":"9f0c"},"location":{"start_line":3,"end_line":3,"start_column":10,"end_column":50}}
+    ],"scan":{"state":"complete","betterleaks_version":"2.0.3","num_findings":2}}
     """
 
     private let now = Date(timeIntervalSince1970: 1_800_000_000)
@@ -31,7 +31,7 @@ struct SecretFindingTests {
         #expect(matches[0].line == 181)
         #expect(matches[0].file?.path == "/Users/me/.claude/projects/-Users-me-umber/c06c.jsonl")
         #expect(matches[1].file == nil)
-        #expect(try Betterleaks.matches(from: Data("[]".utf8)).isEmpty)
+        #expect(try Betterleaks.matches(from: Data(#"{"findings":[]}"#.utf8)).isEmpty)
     }
 
     @Test func oneSecretIsOneFindingHoweverOftenItAppears() {
@@ -84,6 +84,8 @@ struct SecretFindingTests {
                 from: "Identified an AWS access key ID paired with a secret access key, which together can provide full access."
             ) ==
             "AWS access key ID paired with a secret access key")
+        #expect(SecretFinding
+            .kind(from: "Detected a Discord webhook URL. Anyone who holds it can post.") == "Discord webhook URL")
         #expect(SecretFinding.kind(from: "Zoho OAuth refresh token") == "Zoho OAuth refresh token")
         #expect(SecretFinding.kind(from: "") == "Unknown key")
     }
