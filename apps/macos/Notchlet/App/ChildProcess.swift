@@ -57,10 +57,10 @@ nonisolated enum ChildProcess {
                 // a child blocked on a full pipe stops reading. Stdout stays
                 // on this thread, without an await before `waitUntilExit`,
                 // which only returns on the thread that launched the child.
-                // The write gets a thread from Dispatch, because blocked
-                // reads can take every thread Swift's tasks have.
+                // The write gets a thread of its own: with every core taken,
+                // neither Swift nor Dispatch may hand one out.
                 let (written, writing) = AsyncThrowingStream<Never, any Error>.makeStream()
-                DispatchQueue.global().async {
+                Thread.detachNewThread {
                     do {
                         if let stdin, let input {
                             try stdin.fileHandleForWriting.write(contentsOf: input)
