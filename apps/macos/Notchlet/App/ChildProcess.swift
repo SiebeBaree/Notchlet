@@ -53,18 +53,29 @@ nonisolated enum ChildProcess {
                 if background {
                     setpriority(PRIO_DARWIN_PROCESS, id_t(process.processIdentifier), PRIO_DARWIN_BG)
                 }
-                // Drained alongside stdout: a child blocked on a full stderr
-                // pipe would never close stdout.
+                // All pipes move at once: betterleaks reports as it reads, and
+                // a child blocked on a full pipe stops reading. Stdout stays
+                // on this thread, without an await before `waitUntilExit`,
+                // which only returns on the thread that launched the child.
+                // The write gets a thread from Dispatch, because blocked
+                // reads can take every thread Swift's tasks have.
+                let (written, writing) = AsyncThrowingStream<Never, any Error>.makeStream()
+                DispatchQueue.global().async {
+                    do {
+                        if let stdin, let input {
+                            try stdin.fileHandleForWriting.write(contentsOf: input)
+                            try stdin.fileHandleForWriting.close()
+                        }
+                        writing.finish()
+                    } catch {
+                        writing.finish(throwing: error)
+                    }
+                }
                 let errorRead = stderr.map { pipe in
                     Task.detached { (try? pipe.fileHandleForReading.readToEnd()) ?? Data() }
                 }
                 let output: Data
                 do {
-                    if let stdin, let input {
-                        // Every tool here reads all its input before writing output.
-                        try stdin.fileHandleForWriting.write(contentsOf: input)
-                        try stdin.fileHandleForWriting.close()
-                    }
                     output = try stdout.fileHandleForReading.readToEnd() ?? Data()
                 } catch {
                     child.cancel()
@@ -72,6 +83,7 @@ nonisolated enum ChildProcess {
                     throw error
                 }
                 process.waitUntilExit()
+                for try await _ in written {}
                 let errorOutput = await errorRead?.value ?? Data()
                 return Exit(status: process.terminationStatus, output: output, errorOutput: errorOutput)
             }.result

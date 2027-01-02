@@ -22,26 +22,26 @@ nonisolated enum Betterleaks {
     /// Noise on real transcripts, or public by design: Brave's rule is a
     /// bare `BSA` prefix and matched random strings, the curl header rule
     /// matches placeholders like YOUR_TOKEN, IBM's matched an ordinary
-    /// word, PostHog project keys are meant to be embedded client side, and
-    /// base64-encoded JWTs cannot be checked for expiry. The false positive
-    /// reports say what joins this list next.
+    /// word, and base64-encoded JWTs cannot be checked for expiry. The false
+    /// positive reports say what joins this list next. A rule betterleaks
+    /// does not know fails every scan.
     static let disabledRules = [
         "brave-search-api-key",
         "curl-auth-header",
         "ibm-cloud-user-api-key",
-        "posthog-project-api-key",
         "jwt-base64",
     ]
 
     /// Lower confidence rules matched test fixtures far more than keys.
     private static let confidence = "high"
-    static var rulesVersion: String { "1.10.1/\(confidence)/\(disabledRules.joined(separator: ","))" }
+    static var rulesVersion: String { "2.0.3/\(confidence)/\(disabledRules.joined(separator: ","))" }
     private static let maxFileMegabytes = 256
-    private static let timeoutSeconds = 600
+    private static let timeout = Duration.seconds(600)
 
     enum ScanError: Error {
         case unavailable
         case failed(status: Int32)
+        case timedOut
     }
 
     static func scan(_ input: SecretScanInput, executable: URL? = Self.executable) async throws -> [SecretMatch] {
@@ -51,7 +51,7 @@ nonisolated enum Betterleaks {
             var results: [SecretMatch] = []
             for paths in fileBatches(urls) {
                 try Task.checkCancellation()
-                let report = try await run(executable, ["dir"] + paths + options, input: nil)
+                let report = try await run(executable, fileArguments(paths) + options, input: nil)
                 results += try matches(from: report)
             }
             return results
@@ -74,8 +74,8 @@ nonisolated enum Betterleaks {
         var results: [SecretMatch] = []
         for paths in fileBatches(urls) {
             let report = try await run(
-                executable, ["dir"] + paths + outputOptions, input: nil, background: false,
-                environment: ["BETTERLEAKS_CONFIG_TOML": config]
+                executable, fileArguments(paths) + outputOptions, input: nil, background: false,
+                allowsIncomplete: true, environment: ["BETTERLEAKS_CONFIG_TOML": config]
             )
             results += try matches(from: report)
         }
@@ -105,11 +105,13 @@ nonisolated enum Betterleaks {
         return batches
     }
 
+    private static func fileArguments(_ paths: [String]) -> [String] {
+        ["fs"] + paths + ["--max-target-megabytes", String(maxFileMegabytes)]
+    }
+
     private static let outputOptions = [
-        "--no-banner", "--exit-code", "0", "--log-level", "error",
-        "--report-format", "json", "--report-path", "-",
-        "--max-target-megabytes", String(maxFileMegabytes),
-        "--timeout", String(timeoutSeconds),
+        "--silent", "--exit-code", "0", "--log-level", "error", "--output", "-",
+        "--validate=false", "--analyze=false",
     ]
 
     private static let options: [String] = {
@@ -122,51 +124,82 @@ nonisolated enum Betterleaks {
 
     /// Line numbers are 1-based; the file is empty for piped input.
     static func matches(from report: Data) throws -> [SecretMatch] {
-        let findings = try JSONDecoder().decode([Finding].self, from: report)
-        return findings.map { finding in
+        try JSONDecoder().decode(Report.self, from: report).findings.map { finding in
             SecretMatch(
                 ruleID: finding.ruleID,
                 description: finding.description,
-                secret: finding.secret,
-                file: finding.file.isEmpty ? nil : URL(filePath: finding.file),
-                line: finding.startLine
+                secret: finding.match.value,
+                file: finding.location.path.flatMap { $0.isEmpty ? nil : URL(filePath: $0) },
+                line: finding.location.startLine
             )
         }
     }
 
+    private struct Report: Decodable {
+        var findings: [Finding]
+    }
+
     private struct Finding: Decodable {
+        struct Match: Decodable {
+            var value: String
+        }
+
+        struct Location: Decodable {
+            var path: String?
+            var startLine: Int
+
+            enum CodingKeys: String, CodingKey {
+                case path
+                case startLine = "start_line"
+            }
+        }
+
         var ruleID: String
         var description: String
-        var secret: String
-        var startLine: Int
-        var file: String
+        var match: Match
+        var location: Location
 
         enum CodingKeys: String, CodingKey {
-            case ruleID = "RuleID"
-            case description = "Description"
-            case secret = "Secret"
-            case startLine = "StartLine"
-            case file = "File"
+            case ruleID = "rule_id"
+            case description, match, location
         }
     }
 
     /// The working directory is a temporary one so a `.betterleaks.toml`
     /// or ignore file of the user's never changes the rules, and the
-    /// environment is minimal for the same reason.
+    /// environment is minimal for the same reason. betterleaks exits with 1
+    /// when it could not open a file, which `allowsIncomplete` accepts: Codex
+    /// can move a thread after it was listed.
     private static func run(
         _ executable: URL, _ arguments: [String], input: Data?, background: Bool = true,
-        environment: [String: String] = [:]
+        allowsIncomplete: Bool = false, environment: [String: String] = [:]
     ) async throws -> Data {
         let home = FileManager.default.homeDirectoryForCurrentUser.path
-        let exit = try await ChildProcess.run(
-            executable,
-            arguments,
-            input: input,
-            background: background,
-            environment: ["HOME": home, "GOMAXPROCS": "2"].merging(environment) { $1 },
-            currentDirectory: FileManager.default.temporaryDirectory
-        )
-        guard exit.status == 0 else { throw ScanError.failed(status: exit.status) }
+        let scan = Task {
+            try await ChildProcess.run(
+                executable,
+                arguments,
+                input: input,
+                background: background,
+                environment: ["HOME": home, "GOMAXPROCS": "2"].merging(environment) { $1 },
+                currentDirectory: FileManager.default.temporaryDirectory
+            )
+        }
+        let deadline = Task {
+            // Time asleep does not count, betterleaks is suspended too.
+            try await Task.sleep(for: timeout, clock: .suspending)
+            scan.cancel()
+        }
+        defer { deadline.cancel() }
+        let exit: ChildProcess.Exit
+        do {
+            exit = try await withTaskCancellationHandler { try await scan.value } onCancel: { scan.cancel() }
+        } catch is CancellationError where !Task.isCancelled {
+            throw ScanError.timedOut
+        }
+        guard exit.status == 0 || (allowsIncomplete && exit.status == 1) else {
+            throw ScanError.failed(status: exit.status)
+        }
         return exit.output
     }
 }

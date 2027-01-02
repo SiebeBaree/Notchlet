@@ -84,7 +84,7 @@ nonisolated struct BetterleaksTests {
         defer { try? FileManager.default.removeItem(at: directory) }
         let executable = try scanner(in: directory)
         let report = Data("""
-        [{"RuleID":"test-key","Description":"Test key","Secret":"fake","StartLine":3,"File":""}]
+        {"findings":[{"rule_id":"test-key","description":"Test key","match":{"value":"fake"},"location":{"start_line":3}}]}
         """.utf8)
 
         let matches = try await Betterleaks.scan(.text(report), executable: executable)
@@ -92,6 +92,21 @@ nonisolated struct BetterleaksTests {
         #expect(matches.count == 1)
         #expect(matches.first?.line == 3)
         #expect(matches.first?.file == nil)
+    }
+
+    /// With the real scanner.
+    @Test func aThreadThatMovedAwayDoesNotHideTheOthers() async throws {
+        guard Betterleaks.isAvailable else { return }
+        let directory = try temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let file = directory.appending(path: "thread.jsonl")
+        try Data("{\"plan_type\":\"pro\"}\n".utf8).write(to: file)
+
+        let matches = try await Betterleaks.matches(
+            of: #""plan_type":"[a-z]+""#, keyword: "plan_type", in: [directory.appending(path: "gone.jsonl"), file]
+        )
+
+        #expect(matches.map(\.secret) == [#""plan_type":"pro""#])
     }
 
     private func temporaryDirectory() throws -> URL {
@@ -106,21 +121,21 @@ nonisolated struct BetterleaksTests {
         let script = #"""
         #!/bin/sh
         if [ "$1" = stdin ]; then exec /bin/cat; fi
-        [ "$1" = dir ] || exit 8
+        [ "$1" = fs ] || exit 8
         shift
         printf 'scan\n' >> "$0.calls"
-        case "$1" in /tmp/clean-*) printf '[]'; exit 0 ;; esac
-        printf '['
+        case "$1" in /tmp/clean-*) printf '{"findings":[]}'; exit 0 ;; esac
+        printf '{"findings":['
         comma=''
         for file do
             case "$file" in
                 --*) break ;;
                 */fail.jsonl) exit 7 ;;
             esac
-            printf '%s{"RuleID":"test-key","Description":"Test key","Secret":"fake","StartLine":7,"File":"%s"}' "$comma" "$file"
+            printf '%s{"rule_id":"test-key","description":"Test key","match":{"value":"fake"},"location":{"path":"%s","start_line":7}}' "$comma" "$file"
             comma=','
         done
-        printf ']'
+        printf ']}'
         """#
         try Data(script.utf8).write(to: executable)
         try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: executable.path)
