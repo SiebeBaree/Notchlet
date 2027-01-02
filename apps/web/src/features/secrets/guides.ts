@@ -58,6 +58,13 @@ const guides: Record<string, Guide> = {
         rotate: { href: "https://console.anthropic.com/settings/admin-keys", label: "Console, Admin keys" },
         note: "An admin key can create other keys and change who is in the organization. Treat it like the root password.",
     },
+    "anthropic-oauth": {
+        name: "Claude Code",
+        label: "Claude login token",
+        kind: "session",
+        rotate: { href: "https://claude.ai/settings/claude-code", label: "Claude settings, Claude Code" },
+        note: "This is a login to your Claude subscription, not a console API key. Revoke it under Authorization tokens, then log in to Claude Code again. If you made it with claude setup-token, make a new one and replace it everywhere you used it.",
+    },
     apify: {
         name: "Apify",
         rotate: { href: "https://console.apify.com/account/integrations", label: "Account, Integrations" },
