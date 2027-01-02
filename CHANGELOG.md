@@ -5,7 +5,7 @@
 - Fix security holes in the secret scanner. betterleaks 2.0.3 replaces a
   version built on libraries with published vulnerabilities. One of them let a
   tampered compressed Codex chat crash a scan. The secret scanner reads your
-  chats once more with its new rules.
+  chats once more with its new rules, which also find Claude login tokens.
 
 ## 1.1.3
 
