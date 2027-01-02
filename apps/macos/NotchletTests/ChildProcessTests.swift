@@ -43,7 +43,7 @@ nonisolated struct ChildProcessTests {
 
     @Test func earlyExitDuringInputThrowsWithoutTerminatingTheApp() async {
         await #expect(processExitsWith: .success) {
-            // The hook test ignores SIGPIPE globally. Only this isolated
+            // The test host could be ignoring SIGPIPE. Only this isolated
             // process can restore it without changing other running tests.
             signal(SIGPIPE, SIG_DFL)
             alarm(10)
