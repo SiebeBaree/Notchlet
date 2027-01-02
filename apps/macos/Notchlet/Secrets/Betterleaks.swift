@@ -22,14 +22,16 @@ nonisolated enum Betterleaks {
     /// Noise on real transcripts, or public by design: Brave's rule is a
     /// bare `BSA` prefix and matched random strings, the curl header rule
     /// matches placeholders like YOUR_TOKEN, IBM's matched an ordinary
-    /// word, and base64-encoded JWTs cannot be checked for expiry. The false
-    /// positive reports say what joins this list next. A rule betterleaks
-    /// does not know fails every scan.
+    /// word, Mapbox's public tokens are meant to be embedded client side, and
+    /// base64-encoded JWTs cannot be checked for expiry. The false positive
+    /// reports say what joins this list next. A rule betterleaks does not
+    /// know fails every scan.
     static let disabledRules = [
         "brave-search-api-key",
         "curl-auth-header",
         "ibm-cloud-user-api-key",
         "jwt-base64",
+        "mapbox-api-token",
     ]
 
     /// Lower confidence rules matched test fixtures far more than keys.

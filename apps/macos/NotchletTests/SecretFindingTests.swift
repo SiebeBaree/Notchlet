@@ -84,6 +84,8 @@ struct SecretFindingTests {
                 from: "Identified an AWS access key ID paired with a secret access key, which together can provide full access."
             ) ==
             "AWS access key ID paired with a secret access key")
+        #expect(SecretFinding
+            .kind(from: "Detected a Discord webhook URL. Anyone who holds it can post.") == "Discord webhook URL")
         #expect(SecretFinding.kind(from: "Zoho OAuth refresh token") == "Zoho OAuth refresh token")
         #expect(SecretFinding.kind(from: "") == "Unknown key")
     }
