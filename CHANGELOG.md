@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.1.4
+
+- Fix security holes in the secret scanner. betterleaks 2.0.3 replaces a
+  version built on libraries with published vulnerabilities. One of them let a
+  tampered compressed Codex chat crash a scan. The secret scanner reads your
+  chats once more with its new rules.
+
 ## 1.1.3
 
 - Fix security holes in the updater and the secret scanner. Sparkle 2.11.2 and
